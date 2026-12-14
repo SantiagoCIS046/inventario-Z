@@ -52,6 +52,9 @@ class Producto(Base):
     unidad: Mapped[str] = mapped_column(String(30), default="unidad")
     stock_minimo: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
     despacho_mensual: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
+
+    area: Mapped["Area | None"] = relationship()
 
     categoria: Mapped[Categoria] = relationship(back_populates="productos")
     precios: Mapped[list["PrecioProveedor"]] = relationship(
@@ -114,6 +117,8 @@ class Conteo(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     observacion: Mapped[str | None] = mapped_column(Text)
+    # Periodo AAAA-MM. Solo el conteo mensual lo tiene; los conteos sueltos quedan en None.
+    periodo: Mapped[str | None] = mapped_column(String(7), unique=True)
 
     detalles: Mapped[list["ConteoDetalle"]] = relationship(
         back_populates="conteo", cascade="all, delete-orphan"

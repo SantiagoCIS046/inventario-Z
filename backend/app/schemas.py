@@ -32,6 +32,7 @@ class ProductoIn(BaseModel):
     unidad: str = "unidad"
     stock_minimo: Decimal = Decimal("0")
     despacho_mensual: Decimal = Decimal("0")
+    area_id: int | None = None
 
 
 class ProductoOut(ProductoIn):

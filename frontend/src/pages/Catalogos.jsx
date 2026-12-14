@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, formatearMoneda } from "../api.js";
+import { Pencil, Trash2 } from "lucide-react";
+import { api, formatearMoneda, formatearNumero } from "../api.js";
+import { Campo, Mensaje, Tarjeta, Vacio, claseBoton, claseInput, claseNum, claseTd, claseTh, clasePrimario } from "../components/ui.jsx";
 
 function nombreDe(lista, id) {
   return lista.find((x) => x.id === id)?.nombre ?? "—";
@@ -18,19 +20,23 @@ export default function Catalogos() {
   const [ok, setOk] = useState("");
 
   async function cargar() {
-    const [categorias, proveedores, productos, precios, areas, cuadrillas] = await Promise.all([
-      api.get("/api/categorias"),
-      api.get("/api/proveedores"),
-      api.get("/api/productos"),
-      api.get("/api/precios"),
-      api.get("/api/areas"),
-      api.get("/api/cuadrillas"),
-    ]);
-    setDatos({ categorias, proveedores, productos, precios, areas, cuadrillas });
+    try {
+      const [categorias, proveedores, productos, precios, areas, cuadrillas] = await Promise.all([
+        api.get("/api/categorias"),
+        api.get("/api/proveedores"),
+        api.get("/api/productos"),
+        api.get("/api/precios"),
+        api.get("/api/areas"),
+        api.get("/api/cuadrillas"),
+      ]);
+      setDatos({ categorias, proveedores, productos, precios, areas, cuadrillas });
+    } catch (e) {
+      setError(e.message);
+    }
   }
 
   useEffect(() => {
-    cargar().catch((e) => setError(e.message));
+    cargar();
   }, []);
 
   // Devuelve true si se guardó, para que el formulario limpie sus campos.
@@ -64,29 +70,58 @@ export default function Catalogos() {
     }
   }
 
-  const opcionesCategorias = datos.categorias.map((c) => ({ valor: String(c.id), texto: c.nombre }));
+  const opciones = (lista) => lista.map((x) => ({ valor: String(x.id), texto: x.nombre }));
   const opcionesProductos = datos.productos.map((p) => ({ valor: String(p.id), texto: p.nombre }));
-  const opcionesProveedores = datos.proveedores.map((p) => ({ valor: String(p.id), texto: p.nombre }));
-  const opcionesAreas = datos.areas.map((a) => ({ valor: String(a.id), texto: a.nombre }));
-
   const comun = { guardar, eliminar };
 
   return (
-    <>
-      {error && <p className="mensaje-error">{error}</p>}
-      {ok && <p className="mensaje-ok">{ok}</p>}
+    <div className="grid gap-4 xl:grid-cols-2">
+      <div className="space-y-2 xl:col-span-2">
+        <Mensaje>{error}</Mensaje>
+        <Mensaje tipo="ok">{ok}</Mensaje>
+      </div>
 
-      <TarjetaCatalogo
-        {...comun}
-        titulo="Categorías"
-        ruta="/api/categorias"
-        items={datos.categorias}
-        campos={[{ clave: "nombre", etiqueta: "Nombre", requerido: true }]}
-        columnas={[{ etiqueta: "Nombre", valor: (c) => c.nombre }]}
-        vacio={{ nombre: "" }}
-        aFormulario={(c) => ({ nombre: c.nombre })}
-        aCuerpo={(f) => ({ nombre: f.nombre })}
-      />
+      <div className="xl:col-span-2">
+        <TarjetaCatalogo
+          {...comun}
+          titulo="Productos"
+          ruta="/api/productos"
+          items={datos.productos}
+          campos={[
+            { clave: "nombre", etiqueta: "Nombre", requerido: true },
+            { clave: "categoria_id", etiqueta: "Categoría", requerido: true, opciones: opciones(datos.categorias) },
+            { clave: "area_id", etiqueta: "Área", opciones: opciones(datos.areas), textoVacio: "Sin área" },
+            { clave: "unidad", etiqueta: "Unidad" },
+            { clave: "stock_minimo", etiqueta: "Stock mínimo", tipo: "number", paso: "0.001" },
+            { clave: "despacho_mensual", etiqueta: "Despacho mensual", tipo: "number", paso: "0.001" },
+          ]}
+          columnas={[
+            { etiqueta: "Producto", valor: (p) => p.nombre },
+            { etiqueta: "Categoría", valor: (p) => nombreDe(datos.categorias, p.categoria_id) },
+            { etiqueta: "Área", valor: (p) => nombreDe(datos.areas, p.area_id) },
+            { etiqueta: "Unidad", valor: (p) => p.unidad },
+            { etiqueta: "Mínimo", valor: (p) => formatearNumero(p.stock_minimo), numero: true },
+            { etiqueta: "Despacho mensual", valor: (p) => formatearNumero(p.despacho_mensual), numero: true },
+          ]}
+          vacio={{ nombre: "", categoria_id: "", area_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" }}
+          aFormulario={(p) => ({
+            nombre: p.nombre,
+            categoria_id: String(p.categoria_id),
+            area_id: p.area_id ? String(p.area_id) : "",
+            unidad: p.unidad,
+            stock_minimo: String(p.stock_minimo),
+            despacho_mensual: String(p.despacho_mensual),
+          })}
+          aCuerpo={(f) => ({
+            nombre: f.nombre,
+            categoria_id: Number(f.categoria_id),
+            area_id: f.area_id ? Number(f.area_id) : null,
+            unidad: f.unidad || "unidad",
+            stock_minimo: Number(f.stock_minimo) || 0,
+            despacho_mensual: Number(f.despacho_mensual) || 0,
+          })}
+        />
+      </div>
 
       <TarjetaCatalogo
         {...comun}
@@ -110,42 +145,6 @@ export default function Catalogos() {
 
       <TarjetaCatalogo
         {...comun}
-        titulo="Productos"
-        ruta="/api/productos"
-        items={datos.productos}
-        campos={[
-          { clave: "nombre", etiqueta: "Nombre", requerido: true },
-          { clave: "categoria_id", etiqueta: "Categoría", requerido: true, opciones: opcionesCategorias },
-          { clave: "unidad", etiqueta: "Unidad" },
-          { clave: "stock_minimo", etiqueta: "Stock mínimo", tipo: "number", paso: "0.001" },
-          { clave: "despacho_mensual", etiqueta: "Despacho mensual", tipo: "number", paso: "0.001" },
-        ]}
-        columnas={[
-          { etiqueta: "Producto", valor: (p) => p.nombre },
-          { etiqueta: "Categoría", valor: (p) => nombreDe(datos.categorias, p.categoria_id) },
-          { etiqueta: "Unidad", valor: (p) => p.unidad },
-          { etiqueta: "Mínimo", valor: (p) => p.stock_minimo, numero: true },
-          { etiqueta: "Despacho mensual", valor: (p) => p.despacho_mensual, numero: true },
-        ]}
-        vacio={{ nombre: "", categoria_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" }}
-        aFormulario={(p) => ({
-          nombre: p.nombre,
-          categoria_id: String(p.categoria_id),
-          unidad: p.unidad,
-          stock_minimo: String(p.stock_minimo),
-          despacho_mensual: String(p.despacho_mensual),
-        })}
-        aCuerpo={(f) => ({
-          nombre: f.nombre,
-          categoria_id: Number(f.categoria_id),
-          unidad: f.unidad || "unidad",
-          stock_minimo: Number(f.stock_minimo) || 0,
-          despacho_mensual: Number(f.despacho_mensual) || 0,
-        })}
-      />
-
-      <TarjetaCatalogo
-        {...comun}
         titulo="Precios por proveedor"
         ruta="/api/precios"
         items={datos.precios}
@@ -155,7 +154,7 @@ export default function Catalogos() {
         aTexto={(p) => `${nombreDe(datos.productos, p.producto_id)} con ${nombreDe(datos.proveedores, p.proveedor_id)}`}
         campos={[
           { clave: "producto_id", etiqueta: "Producto", requerido: true, opciones: opcionesProductos },
-          { clave: "proveedor_id", etiqueta: "Proveedor", requerido: true, opciones: opcionesProveedores },
+          { clave: "proveedor_id", etiqueta: "Proveedor", requerido: true, opciones: opciones(datos.proveedores) },
           { clave: "costo_unitario", etiqueta: "Costo unitario", tipo: "number", paso: "0.01", requerido: true },
         ]}
         columnas={[
@@ -170,6 +169,18 @@ export default function Catalogos() {
           proveedor_id: Number(f.proveedor_id),
           costo_unitario: Number(f.costo_unitario),
         })}
+      />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Categorías"
+        ruta="/api/categorias"
+        items={datos.categorias}
+        campos={[{ clave: "nombre", etiqueta: "Nombre", requerido: true }]}
+        columnas={[{ etiqueta: "Nombre", valor: (c) => c.nombre }]}
+        vacio={{ nombre: "" }}
+        aFormulario={(c) => ({ nombre: c.nombre })}
+        aCuerpo={(f) => ({ nombre: f.nombre })}
       />
 
       <TarjetaCatalogo
@@ -191,7 +202,7 @@ export default function Catalogos() {
         items={datos.cuadrillas}
         campos={[
           { clave: "nombre", etiqueta: "Nombre", requerido: true },
-          { clave: "area_id", etiqueta: "Área", opciones: opcionesAreas, textoVacio: "Sin área" },
+          { clave: "area_id", etiqueta: "Área", opciones: opciones(datos.areas), textoVacio: "Sin área" },
         ]}
         columnas={[
           { etiqueta: "Cuadrilla", valor: (c) => c.nombre },
@@ -201,7 +212,7 @@ export default function Catalogos() {
         aFormulario={(c) => ({ nombre: c.nombre, area_id: c.area_id ? String(c.area_id) : "" })}
         aCuerpo={(f) => ({ nombre: f.nombre, area_id: f.area_id ? Number(f.area_id) : null })}
       />
-    </>
+    </div>
   );
 }
 
@@ -250,74 +261,82 @@ function TarjetaCatalogo({
   }
 
   return (
-    <div className="card">
-      <h2>{titulo}</h2>
-      <form onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <div className="grid-form">
-          {campos.map((c) => (
-            <label key={c.clave}>
-              {c.etiqueta}
-              {c.opciones ? (
-                <select
-                  value={form[c.clave]}
-                  onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
-                  required={c.requerido}
-                >
-                  <option value="">{c.textoVacio ?? "Seleccionar…"}</option>
-                  {c.opciones.map((o) => (
-                    <option key={o.valor} value={o.valor}>{o.texto}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type={c.tipo ?? "text"}
-                  step={c.paso}
-                  min={c.tipo === "number" ? "0" : undefined}
-                  value={form[c.clave]}
-                  onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
-                  required={c.requerido}
-                />
-              )}
-            </label>
-          ))}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="primario" type="submit">
-              {editandoId ? "Guardar cambios" : "Agregar"}
-            </button>
-            {editandoId && (
-              <button type="button" onClick={cancelar}>Cancelar</button>
+    <Tarjeta titulo={titulo}>
+      <form onSubmit={enviar} className="mb-4 flex flex-wrap items-end gap-3">
+        {campos.map((c) => (
+          <Campo key={c.clave} etiqueta={c.etiqueta}>
+            {c.opciones ? (
+              <select
+                className={claseInput}
+                value={form[c.clave]}
+                onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
+                required={c.requerido}
+              >
+                <option value="">{c.textoVacio ?? "Seleccionar…"}</option>
+                {c.opciones.map((o) => (
+                  <option key={o.valor} value={o.valor}>{o.texto}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className={claseInput}
+                type={c.tipo ?? "text"}
+                step={c.paso}
+                min={c.tipo === "number" ? "0" : undefined}
+                value={form[c.clave]}
+                onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
+                required={c.requerido}
+              />
             )}
-          </div>
+          </Campo>
+        ))}
+        <div className="flex gap-2">
+          <button className={clasePrimario} type="submit">
+            {editandoId ? "Guardar cambios" : "Agregar"}
+          </button>
+          {editandoId && (
+            <button type="button" className={claseBoton} onClick={cancelar}>
+              Cancelar
+            </button>
+          )}
         </div>
       </form>
 
       {items.length === 0 ? (
-        <p className="vacio">No hay registros.</p>
+        <Vacio>No hay registros.</Vacio>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              {columnas.map((c) => (
-                <th key={c.etiqueta} className={c.numero ? "numero" : ""}>{c.etiqueta}</th>
-              ))}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
                 {columnas.map((c) => (
-                  <td key={c.etiqueta} className={c.numero ? "numero" : ""}>{c.valor(item)}</td>
+                  <th key={c.etiqueta} className={`${claseTh} ${c.numero ? "text-right" : ""}`}>{c.etiqueta}</th>
                 ))}
-                <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
-                  {editable && <button onClick={() => editar(item)}>Editar</button>}{" "}
-                  <button onClick={() => borrar(item)}>Eliminar</button>
-                </td>
+                <th className={claseTh} />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} className="odd:bg-white even:bg-zebra">
+                  {columnas.map((c) => (
+                    <td key={c.etiqueta} className={`${claseTd} ${c.numero ? claseNum : ""}`}>{c.valor(item)}</td>
+                  ))}
+                  <td className={`${claseTd} whitespace-nowrap text-right`}>
+                    {editable && (
+                      <button type="button" title="Editar" className="mr-2 text-gray-600 hover:text-azul" onClick={() => editar(item)}>
+                        <Pencil size={15} />
+                      </button>
+                    )}
+                    <button type="button" title="Eliminar" className="text-gray-600 hover:text-red-700" onClick={() => borrar(item)}>
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </Tarjeta>
   );
 }

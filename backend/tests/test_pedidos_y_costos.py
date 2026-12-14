@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from tests.helpers import contar, crear, stock_de
@@ -56,11 +58,15 @@ def test_valorizacion_usa_el_costo_del_ultimo_pedido(cliente, base):
     assert nuevo_precio.status_code == 200
     pedir(cliente, base["proveedor"]["id"], [{"producto_id": p, "cantidad": 10}])
 
-    valorizacion = cliente.get("/api/valorizacion").json()
-    fila = next(f for f in valorizacion["productos"] if f["producto_id"] == p)
-    assert fila["costo_ultimo_pedido"] == pytest.approx(500000)
+    periodo = datetime.now().strftime("%Y-%m")
+    cliente.put(f"/api/conteos/mensual/{periodo}/{p}", json={"cantidad_fisica": 100})
+
+    inventario = cliente.get("/api/inventario").json()
+    fila = next(f for f in inventario["filas"] if f["producto_id"] == p)
+    assert fila["costo_unitario"] == pytest.approx(500000)
+    assert fila["conteo_fisico"] == pytest.approx(100)
     assert fila["valor"] == pytest.approx(100 * 500000)
-    assert valorizacion["total"] == pytest.approx(50_000_000)
+    assert inventario["totales"]["valor"] == pytest.approx(50_000_000)
 
 
 def test_producto_sin_pedidos_no_suma_al_valor(cliente, base):
@@ -72,7 +78,7 @@ def test_producto_sin_pedidos_no_suma_al_valor(cliente, base):
     )
     contar(cliente, otro["id"], 10)
 
-    valorizacion = cliente.get("/api/valorizacion").json()
-    fila = next(f for f in valorizacion["productos"] if f["producto_id"] == otro["id"])
+    inventario = cliente.get("/api/inventario").json()
+    fila = next(f for f in inventario["filas"] if f["producto_id"] == otro["id"])
     assert fila["valor"] is None
-    assert valorizacion["total"] == pytest.approx(0)
+    assert inventario["totales"]["valor"] == pytest.approx(0)

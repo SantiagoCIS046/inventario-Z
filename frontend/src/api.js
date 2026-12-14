@@ -42,3 +42,21 @@ export function formatearMoneda(valor) {
 export function formatearFecha(valor) {
   return new Date(valor).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" });
 }
+
+// Periodo actual en formato AAAA-MM, el mismo que usa el backend.
+export function periodoActual() {
+  const hoy = new Date();
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// Descarga una tabla como CSV con separador ";" para que Excel en español la abra en columnas.
+export function descargarCsv(nombre, cabeceras, filas) {
+  const celda = (valor) => `"${String(valor ?? "").replaceAll('"', '""')}"`;
+  const contenido = [cabeceras, ...filas].map((fila) => fila.map(celda).join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob(["﻿" + contenido], { type: "text/csv;charset=utf-8" }));
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(url);
+}

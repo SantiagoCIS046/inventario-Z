@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Producto
-from app.services.stock import stock_teorico, ultimo_costo_pedido
+from app.models import Producto, Proveedor
+from app.services.stock import referencia_compra, stock_teorico
 
 router = APIRouter(prefix="/api", tags=["stock"])
 
@@ -14,10 +14,10 @@ ZERO = Decimal("0")
 
 
 @router.get("/stock")
-def stock_general(db: Session = Depends(get_db)):
-    productos = db.scalars(select(Producto).order_by(Producto.nombre)).all()
+def stock_actual(db: Session = Depends(get_db)):
+    """Stock en vivo de cada producto (último conteo + movimientos posteriores)."""
     filas = []
-    for p in productos:
+    for p in db.scalars(select(Producto).order_by(Producto.nombre)).all():
         stock = stock_teorico(db, p.id)
         filas.append(
             {
@@ -33,58 +33,29 @@ def stock_general(db: Session = Depends(get_db)):
     return filas
 
 
-@router.get("/valorizacion")
-def valorizacion(db: Session = Depends(get_db)):
-    """Valor del inventario: stock teórico × costo del último pedido de cada producto.
-
-    Los productos que nunca se han pedido quedan sin costo y no suman al total.
-    """
-    filas = []
-    total = ZERO
-    for p in db.scalars(select(Producto).order_by(Producto.nombre)).all():
-        stock = stock_teorico(db, p.id)
-        costo = ultimo_costo_pedido(db, p.id)
-        valor = stock * costo if costo is not None else None
-        if valor is not None:
-            total += valor
-        filas.append(
-            {
-                "producto_id": p.id,
-                "nombre": p.nombre,
-                "categoria": p.categoria.nombre,
-                "stock_teorico": stock,
-                "costo_ultimo_pedido": costo,
-                "valor": valor,
-            }
-        )
-    return {"productos": filas, "total": total}
-
-
 @router.get("/reposicion")
 def reposicion(db: Session = Depends(get_db)):
-    """Productos en o bajo el mínimo, con cantidad sugerida y precios por proveedor."""
-    resultado = []
+    """Productos en o bajo el mínimo, con cantidad sugerida y proveedor de referencia."""
+    filas = []
     for p in db.scalars(select(Producto).order_by(Producto.nombre)).all():
         stock = stock_teorico(db, p.id)
         if stock > p.stock_minimo:
             continue
         sugerida = max(p.despacho_mensual + p.stock_minimo - stock, ZERO)
-        resultado.append(
+        proveedor_id, costo = referencia_compra(db, p.id)
+        proveedor = db.get(Proveedor, proveedor_id) if proveedor_id else None
+        filas.append(
             {
                 "producto_id": p.id,
                 "nombre": p.nombre,
+                "unidad": p.unidad,
                 "stock_teorico": stock,
                 "stock_minimo": p.stock_minimo,
                 "cantidad_sugerida": sugerida,
-                "proveedores": [
-                    {
-                        "proveedor_id": precio.proveedor_id,
-                        "proveedor": precio.proveedor.nombre,
-                        "costo_unitario": precio.costo_unitario,
-                        "costo_sugerido": precio.costo_unitario * sugerida,
-                    }
-                    for precio in p.precios
-                ],
+                "proveedor_id": proveedor.id if proveedor else None,
+                "proveedor": proveedor.nombre if proveedor else None,
+                "costo_unitario": costo,
+                "costo_estimado": costo * sugerida if costo is not None else None,
             }
         )
-    return resultado
+    return filas

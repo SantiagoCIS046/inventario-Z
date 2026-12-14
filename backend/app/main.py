@@ -4,7 +4,18 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
-from app.routers import areas, catalogos, conteos, edicion, movimientos, pedidos, precios, stock
+from app.routers import (
+    areas,
+    catalogos,
+    conteo_mensual,
+    conteos,
+    edicion,
+    inventario,
+    movimientos,
+    pedidos,
+    precios,
+    stock,
+)
 
 # El esquema se maneja con Alembic: el contenedor aplica las migraciones antes de arrancar.
 app = FastAPI(title="Inventario Acuasan")
@@ -36,6 +47,8 @@ app.include_router(stock.router)
 app.include_router(conteos.router)
 app.include_router(pedidos.router)
 app.include_router(edicion.router)
+app.include_router(inventario.router)
+app.include_router(conteo_mensual.router)
 
 
 @app.get("/health")
