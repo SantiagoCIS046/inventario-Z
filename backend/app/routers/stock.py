@@ -1,0 +1,60 @@
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import Producto
+from app.services.stock import stock_teorico
+
+router = APIRouter(prefix="/api", tags=["stock"])
+
+ZERO = Decimal("0")
+
+
+@router.get("/stock")
+def stock_general(db: Session = Depends(get_db)):
+    productos = db.scalars(select(Producto).order_by(Producto.nombre)).all()
+    return [
+        {
+            "producto_id": p.id,
+            "nombre": p.nombre,
+            "categoria": p.categoria.nombre,
+            "unidad": p.unidad,
+            "stock_teorico": stock_teorico(db, p.id),
+            "stock_minimo": p.stock_minimo,
+            "bajo_minimo": stock_teorico(db, p.id) <= p.stock_minimo,
+        }
+        for p in productos
+    ]
+
+
+@router.get("/reposicion")
+def reposicion(db: Session = Depends(get_db)):
+    """Productos en o bajo el mínimo, con cantidad sugerida y precios por proveedor."""
+    resultado = []
+    for p in db.scalars(select(Producto).order_by(Producto.nombre)).all():
+        stock = stock_teorico(db, p.id)
+        if stock > p.stock_minimo:
+            continue
+        sugerida = max(p.despacho_mensual + p.stock_minimo - stock, ZERO)
+        resultado.append(
+            {
+                "producto_id": p.id,
+                "nombre": p.nombre,
+                "stock_teorico": stock,
+                "stock_minimo": p.stock_minimo,
+                "cantidad_sugerida": sugerida,
+                "proveedores": [
+                    {
+                        "proveedor_id": precio.proveedor_id,
+                        "proveedor": precio.proveedor.nombre,
+                        "costo_unitario": precio.costo_unitario,
+                        "costo_sugerido": precio.costo_unitario * sugerida,
+                    }
+                    for precio in p.precios
+                ],
+            }
+        )
+    return resultado

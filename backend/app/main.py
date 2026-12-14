@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import models  # noqa: F401  (registra los modelos en Base)
 from app.config import settings
 from app.database import Base, engine
-from app.routers import catalogos
+from app.routers import areas, catalogos, conteos, movimientos, pedidos, precios, stock
 
 
 @asynccontextmanager
@@ -27,6 +27,12 @@ app.add_middleware(
 )
 
 app.include_router(catalogos.router)
+app.include_router(areas.router)
+app.include_router(precios.router)
+app.include_router(movimientos.router)
+app.include_router(stock.router)
+app.include_router(conteos.router)
+app.include_router(pedidos.router)
 
 
 @app.get("/health")

@@ -142,6 +142,8 @@ class Pedido(Base):
     fecha: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     estado: Mapped[str] = mapped_column(String(30), default="pendiente")
 
+    proveedor: Mapped[Proveedor] = relationship()
+
     lineas: Mapped[list["PedidoLinea"]] = relationship(
         back_populates="pedido", cascade="all, delete-orphan"
     )
@@ -157,3 +159,4 @@ class PedidoLinea(Base):
     costo_unitario: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
     pedido: Mapped[Pedido] = relationship(back_populates="lineas")
+    producto: Mapped[Producto] = relationship()
