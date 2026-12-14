@@ -1,38 +1,33 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Conteos from "./pages/Conteos.jsx";
+import Movimientos from "./pages/Movimientos.jsx";
+import Stock from "./pages/Stock.jsx";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const SECCIONES = [
+  { id: "stock", texto: "Stock", Componente: Stock },
+  { id: "movimientos", texto: "Movimientos", Componente: Movimientos },
+  { id: "conteos", texto: "Conteos", Componente: Conteos },
+];
 
 export default function App() {
-  const [estado, setEstado] = useState("consultando...");
-  const [productos, setProductos] = useState([]);
-
-  useEffect(() => {
-    fetch(`${API}/health`)
-      .then((r) => r.json())
-      .then((d) => setEstado(d.status))
-      .catch(() => setEstado("sin conexión con la API"));
-
-    fetch(`${API}/api/productos`)
-      .then((r) => r.json())
-      .then(setProductos)
-      .catch(() => setProductos([]));
-  }, []);
+  const [seccion, setSeccion] = useState("stock");
+  const Actual = SECCIONES.find((s) => s.id === seccion).Componente;
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: 24 }}>
+    <div className="app">
       <h1>Inventario Acuasan</h1>
-      <p>Estado de la API: <strong>{estado}</strong></p>
-
-      <h2>Productos</h2>
-      {productos.length === 0 ? (
-        <p>No hay productos registrados.</p>
-      ) : (
-        <ul>
-          {productos.map((p) => (
-            <li key={p.id}>{p.nombre} ({p.unidad})</li>
-          ))}
-        </ul>
-      )}
-    </main>
+      <nav>
+        {SECCIONES.map((s) => (
+          <button
+            key={s.id}
+            className={s.id === seccion ? "activo" : ""}
+            onClick={() => setSeccion(s.id)}
+          >
+            {s.texto}
+          </button>
+        ))}
+      </nav>
+      <Actual />
+    </div>
   );
 }
