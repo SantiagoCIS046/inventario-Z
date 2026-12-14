@@ -18,6 +18,7 @@ async function request(method, ruta, cuerpo) {
     throw new Error(mensaje);
   }
 
+  if (respuesta.status === 204) return null;
   return respuesta.json();
 }
 
@@ -25,6 +26,7 @@ export const api = {
   get: (ruta) => request("GET", ruta),
   post: (ruta, cuerpo) => request("POST", ruta, cuerpo),
   put: (ruta, cuerpo) => request("PUT", ruta, cuerpo),
+  del: (ruta) => request("DELETE", ruta),
 };
 
 export function formatearNumero(valor) {

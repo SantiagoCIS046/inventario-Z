@@ -33,7 +33,7 @@ export default function Catalogos() {
     cargar().catch((e) => setError(e.message));
   }, []);
 
-  // Devuelve true si se guardó, para que cada formulario limpie sus campos.
+  // Devuelve true si se guardó, para que el formulario limpie sus campos.
   async function guardar(metodo, ruta, cuerpo, mensaje) {
     setError("");
     setOk("");
@@ -52,344 +52,267 @@ export default function Catalogos() {
     }
   }
 
+  async function eliminar(ruta, mensaje) {
+    setError("");
+    setOk("");
+    try {
+      await api.del(ruta);
+      setOk(mensaje);
+      await cargar();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  const opcionesCategorias = datos.categorias.map((c) => ({ valor: String(c.id), texto: c.nombre }));
+  const opcionesProductos = datos.productos.map((p) => ({ valor: String(p.id), texto: p.nombre }));
+  const opcionesProveedores = datos.proveedores.map((p) => ({ valor: String(p.id), texto: p.nombre }));
+  const opcionesAreas = datos.areas.map((a) => ({ valor: String(a.id), texto: a.nombre }));
+
+  const comun = { guardar, eliminar };
+
   return (
     <>
       {error && <p className="mensaje-error">{error}</p>}
       {ok && <p className="mensaje-ok">{ok}</p>}
 
-      <CategoriasCard categorias={datos.categorias} guardar={guardar} />
-      <ProveedoresCard proveedores={datos.proveedores} guardar={guardar} />
-      <ProductosCard productos={datos.productos} categorias={datos.categorias} guardar={guardar} />
-      <PreciosCard
-        precios={datos.precios}
-        productos={datos.productos}
-        proveedores={datos.proveedores}
-        guardar={guardar}
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Categorías"
+        ruta="/api/categorias"
+        items={datos.categorias}
+        campos={[{ clave: "nombre", etiqueta: "Nombre", requerido: true }]}
+        columnas={[{ etiqueta: "Nombre", valor: (c) => c.nombre }]}
+        vacio={{ nombre: "" }}
+        aFormulario={(c) => ({ nombre: c.nombre })}
+        aCuerpo={(f) => ({ nombre: f.nombre })}
       />
-      <AreasCard areas={datos.areas} guardar={guardar} />
-      <CuadrillasCard cuadrillas={datos.cuadrillas} areas={datos.areas} guardar={guardar} />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Proveedores"
+        ruta="/api/proveedores"
+        items={datos.proveedores}
+        campos={[
+          { clave: "nombre", etiqueta: "Nombre", requerido: true },
+          { clave: "contacto", etiqueta: "Contacto" },
+          { clave: "telefono", etiqueta: "Teléfono" },
+        ]}
+        columnas={[
+          { etiqueta: "Nombre", valor: (p) => p.nombre },
+          { etiqueta: "Contacto", valor: (p) => p.contacto || "" },
+          { etiqueta: "Teléfono", valor: (p) => p.telefono || "" },
+        ]}
+        vacio={{ nombre: "", contacto: "", telefono: "" }}
+        aFormulario={(p) => ({ nombre: p.nombre, contacto: p.contacto || "", telefono: p.telefono || "" })}
+        aCuerpo={(f) => ({ nombre: f.nombre, contacto: f.contacto || null, telefono: f.telefono || null })}
+      />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Productos"
+        ruta="/api/productos"
+        items={datos.productos}
+        campos={[
+          { clave: "nombre", etiqueta: "Nombre", requerido: true },
+          { clave: "categoria_id", etiqueta: "Categoría", requerido: true, opciones: opcionesCategorias },
+          { clave: "unidad", etiqueta: "Unidad" },
+          { clave: "stock_minimo", etiqueta: "Stock mínimo", tipo: "number", paso: "0.001" },
+          { clave: "despacho_mensual", etiqueta: "Despacho mensual", tipo: "number", paso: "0.001" },
+        ]}
+        columnas={[
+          { etiqueta: "Producto", valor: (p) => p.nombre },
+          { etiqueta: "Categoría", valor: (p) => nombreDe(datos.categorias, p.categoria_id) },
+          { etiqueta: "Unidad", valor: (p) => p.unidad },
+          { etiqueta: "Mínimo", valor: (p) => p.stock_minimo, numero: true },
+          { etiqueta: "Despacho mensual", valor: (p) => p.despacho_mensual, numero: true },
+        ]}
+        vacio={{ nombre: "", categoria_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" }}
+        aFormulario={(p) => ({
+          nombre: p.nombre,
+          categoria_id: String(p.categoria_id),
+          unidad: p.unidad,
+          stock_minimo: String(p.stock_minimo),
+          despacho_mensual: String(p.despacho_mensual),
+        })}
+        aCuerpo={(f) => ({
+          nombre: f.nombre,
+          categoria_id: Number(f.categoria_id),
+          unidad: f.unidad || "unidad",
+          stock_minimo: Number(f.stock_minimo) || 0,
+          despacho_mensual: Number(f.despacho_mensual) || 0,
+        })}
+      />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Precios por proveedor"
+        ruta="/api/precios"
+        items={datos.precios}
+        alta={{ metodo: "PUT", ruta: "/api/precios" }}
+        mensajeAlta="Precio guardado"
+        editable={false}
+        aTexto={(p) => `${nombreDe(datos.productos, p.producto_id)} con ${nombreDe(datos.proveedores, p.proveedor_id)}`}
+        campos={[
+          { clave: "producto_id", etiqueta: "Producto", requerido: true, opciones: opcionesProductos },
+          { clave: "proveedor_id", etiqueta: "Proveedor", requerido: true, opciones: opcionesProveedores },
+          { clave: "costo_unitario", etiqueta: "Costo unitario", tipo: "number", paso: "0.01", requerido: true },
+        ]}
+        columnas={[
+          { etiqueta: "Producto", valor: (p) => nombreDe(datos.productos, p.producto_id) },
+          { etiqueta: "Proveedor", valor: (p) => nombreDe(datos.proveedores, p.proveedor_id) },
+          { etiqueta: "Costo unitario", valor: (p) => formatearMoneda(p.costo_unitario), numero: true },
+        ]}
+        vacio={{ producto_id: "", proveedor_id: "", costo_unitario: "" }}
+        aFormulario={() => ({ producto_id: "", proveedor_id: "", costo_unitario: "" })}
+        aCuerpo={(f) => ({
+          producto_id: Number(f.producto_id),
+          proveedor_id: Number(f.proveedor_id),
+          costo_unitario: Number(f.costo_unitario),
+        })}
+      />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Áreas"
+        ruta="/api/areas"
+        items={datos.areas}
+        campos={[{ clave: "nombre", etiqueta: "Nombre", requerido: true }]}
+        columnas={[{ etiqueta: "Nombre", valor: (a) => a.nombre }]}
+        vacio={{ nombre: "" }}
+        aFormulario={(a) => ({ nombre: a.nombre })}
+        aCuerpo={(f) => ({ nombre: f.nombre })}
+      />
+
+      <TarjetaCatalogo
+        {...comun}
+        titulo="Cuadrillas"
+        ruta="/api/cuadrillas"
+        items={datos.cuadrillas}
+        campos={[
+          { clave: "nombre", etiqueta: "Nombre", requerido: true },
+          { clave: "area_id", etiqueta: "Área", opciones: opcionesAreas, textoVacio: "Sin área" },
+        ]}
+        columnas={[
+          { etiqueta: "Cuadrilla", valor: (c) => c.nombre },
+          { etiqueta: "Área", valor: (c) => nombreDe(datos.areas, c.area_id) },
+        ]}
+        vacio={{ nombre: "", area_id: "" }}
+        aFormulario={(c) => ({ nombre: c.nombre, area_id: c.area_id ? String(c.area_id) : "" })}
+        aCuerpo={(f) => ({ nombre: f.nombre, area_id: f.area_id ? Number(f.area_id) : null })}
+      />
     </>
   );
 }
 
-function CategoriasCard({ categorias, guardar }) {
-  const [nombre, setNombre] = useState("");
+// Tarjeta genérica: formulario de alta/edición y tabla con botones Editar y Eliminar.
+function TarjetaCatalogo({
+  titulo,
+  ruta,
+  items,
+  campos,
+  columnas,
+  vacio,
+  aFormulario,
+  aCuerpo,
+  aTexto = (item) => item.nombre,
+  alta = { metodo: "POST", ruta },
+  mensajeAlta = "Registro guardado",
+  editable = true,
+  guardar,
+  eliminar,
+}) {
+  const [form, setForm] = useState(vacio);
+  const [editandoId, setEditandoId] = useState(null);
 
-  async function enviar(e) {
-    e.preventDefault();
-    if (await guardar("POST", "/api/categorias", { nombre }, "Categoría creada")) setNombre("");
+  function editar(item) {
+    setEditandoId(item.id);
+    setForm(aFormulario(item));
+  }
+
+  function cancelar() {
+    setEditandoId(null);
+    setForm(vacio);
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    const cuerpo = aCuerpo(form);
+    const exito = editandoId
+      ? await guardar("PUT", `${ruta}/${editandoId}`, cuerpo, "Registro actualizado")
+      : await guardar(alta.metodo, alta.ruta, cuerpo, mensajeAlta);
+    if (exito) cancelar();
+  }
+
+  async function borrar(item) {
+    if (!window.confirm(`¿Eliminar "${aTexto(item)}"? Esta acción no se puede deshacer.`)) return;
+    await eliminar(`${ruta}/${item.id}`, "Registro eliminado");
   }
 
   return (
     <div className="card">
-      <h2>Categorías</h2>
-      <form className="grid-form" onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <label>
-          Nombre
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-        </label>
-        <div>
-          <button className="primario" type="submit">Agregar</button>
-        </div>
-      </form>
-      <p className="vacio" style={{ margin: 0 }}>
-        {categorias.length === 0 ? "No hay categorías." : categorias.map((c) => c.nombre).join(", ")}
-      </p>
-    </div>
-  );
-}
-
-function ProveedoresCard({ proveedores, guardar }) {
-  const VACIO = { nombre: "", contacto: "", telefono: "" };
-  const [form, setForm] = useState(VACIO);
-
-  async function enviar(e) {
-    e.preventDefault();
-    const cuerpo = {
-      nombre: form.nombre,
-      contacto: form.contacto || null,
-      telefono: form.telefono || null,
-    };
-    if (await guardar("POST", "/api/proveedores", cuerpo, "Proveedor creado")) setForm(VACIO);
-  }
-
-  return (
-    <div className="card">
-      <h2>Proveedores</h2>
-      <form className="grid-form" onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <label>
-          Nombre
-          <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required />
-        </label>
-        <label>
-          Contacto
-          <input value={form.contacto} onChange={(e) => setForm({ ...form, contacto: e.target.value })} />
-        </label>
-        <label>
-          Teléfono
-          <input value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} />
-        </label>
-        <div>
-          <button className="primario" type="submit">Agregar</button>
-        </div>
-      </form>
-      {proveedores.length === 0 ? (
-        <p className="vacio">No hay proveedores.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Contacto</th>
-              <th>Teléfono</th>
-            </tr>
-          </thead>
-          <tbody>
-            {proveedores.map((p) => (
-              <tr key={p.id}>
-                <td>{p.nombre}</td>
-                <td>{p.contacto || ""}</td>
-                <td>{p.telefono || ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function ProductosCard({ productos, categorias, guardar }) {
-  const VACIO = { nombre: "", categoria_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" };
-  const [form, setForm] = useState(VACIO);
-
-  async function enviar(e) {
-    e.preventDefault();
-    const cuerpo = {
-      nombre: form.nombre,
-      categoria_id: Number(form.categoria_id),
-      unidad: form.unidad || "unidad",
-      stock_minimo: Number(form.stock_minimo) || 0,
-      despacho_mensual: Number(form.despacho_mensual) || 0,
-    };
-    if (await guardar("POST", "/api/productos", cuerpo, "Producto creado")) setForm(VACIO);
-  }
-
-  return (
-    <div className="card">
-      <h2>Productos</h2>
+      <h2>{titulo}</h2>
       <form onSubmit={enviar} style={{ marginBottom: 12 }}>
         <div className="grid-form">
-          <label>
-            Nombre
-            <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required />
-          </label>
-          <label>
-            Categoría
-            <select value={form.categoria_id} onChange={(e) => setForm({ ...form, categoria_id: e.target.value })} required>
-              <option value="">Seleccionar…</option>
-              {categorias.map((c) => (
-                <option key={c.id} value={c.id}>{c.nombre}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Unidad
-            <input value={form.unidad} onChange={(e) => setForm({ ...form, unidad: e.target.value })} />
-          </label>
-          <label>
-            Stock mínimo
-            <input type="number" step="0.001" min="0" value={form.stock_minimo} onChange={(e) => setForm({ ...form, stock_minimo: e.target.value })} />
-          </label>
-          <label>
-            Despacho mensual
-            <input type="number" step="0.001" min="0" value={form.despacho_mensual} onChange={(e) => setForm({ ...form, despacho_mensual: e.target.value })} />
-          </label>
-          <div>
-            <button className="primario" type="submit">Agregar</button>
+          {campos.map((c) => (
+            <label key={c.clave}>
+              {c.etiqueta}
+              {c.opciones ? (
+                <select
+                  value={form[c.clave]}
+                  onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
+                  required={c.requerido}
+                >
+                  <option value="">{c.textoVacio ?? "Seleccionar…"}</option>
+                  {c.opciones.map((o) => (
+                    <option key={o.valor} value={o.valor}>{o.texto}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type={c.tipo ?? "text"}
+                  step={c.paso}
+                  min={c.tipo === "number" ? "0" : undefined}
+                  value={form[c.clave]}
+                  onChange={(e) => setForm({ ...form, [c.clave]: e.target.value })}
+                  required={c.requerido}
+                />
+              )}
+            </label>
+          ))}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="primario" type="submit">
+              {editandoId ? "Guardar cambios" : "Agregar"}
+            </button>
+            {editandoId && (
+              <button type="button" onClick={cancelar}>Cancelar</button>
+            )}
           </div>
         </div>
       </form>
-      {productos.length === 0 ? (
-        <p className="vacio">No hay productos.</p>
+
+      {items.length === 0 ? (
+        <p className="vacio">No hay registros.</p>
       ) : (
         <table>
           <thead>
             <tr>
-              <th>Producto</th>
-              <th>Categoría</th>
-              <th>Unidad</th>
-              <th className="numero">Mínimo</th>
-              <th className="numero">Despacho mensual</th>
+              {columnas.map((c) => (
+                <th key={c.etiqueta} className={c.numero ? "numero" : ""}>{c.etiqueta}</th>
+              ))}
+              <th />
             </tr>
           </thead>
           <tbody>
-            {productos.map((p) => (
-              <tr key={p.id}>
-                <td>{p.nombre}</td>
-                <td>{nombreDe(categorias, p.categoria_id)}</td>
-                <td>{p.unidad}</td>
-                <td className="numero">{p.stock_minimo}</td>
-                <td className="numero">{p.despacho_mensual}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function PreciosCard({ precios, productos, proveedores, guardar }) {
-  const VACIO = { producto_id: "", proveedor_id: "", costo_unitario: "" };
-  const [form, setForm] = useState(VACIO);
-
-  async function enviar(e) {
-    e.preventDefault();
-    const cuerpo = {
-      producto_id: Number(form.producto_id),
-      proveedor_id: Number(form.proveedor_id),
-      costo_unitario: Number(form.costo_unitario),
-    };
-    if (await guardar("PUT", "/api/precios", cuerpo, "Precio guardado")) setForm(VACIO);
-  }
-
-  return (
-    <div className="card">
-      <h2>Precios por proveedor</h2>
-      <p className="vacio" style={{ marginTop: 0 }}>
-        Si ya existe un precio para ese producto y proveedor, se actualiza.
-      </p>
-      <form onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <div className="grid-form">
-          <label>
-            Producto
-            <select value={form.producto_id} onChange={(e) => setForm({ ...form, producto_id: e.target.value })} required>
-              <option value="">Seleccionar…</option>
-              {productos.map((p) => (
-                <option key={p.id} value={p.id}>{p.nombre}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Proveedor
-            <select value={form.proveedor_id} onChange={(e) => setForm({ ...form, proveedor_id: e.target.value })} required>
-              <option value="">Seleccionar…</option>
-              {proveedores.map((p) => (
-                <option key={p.id} value={p.id}>{p.nombre}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Costo unitario
-            <input type="number" step="0.01" min="0" value={form.costo_unitario} onChange={(e) => setForm({ ...form, costo_unitario: e.target.value })} required />
-          </label>
-          <div>
-            <button className="primario" type="submit">Guardar precio</button>
-          </div>
-        </div>
-      </form>
-      {precios.length === 0 ? (
-        <p className="vacio">No hay precios registrados.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>Proveedor</th>
-              <th className="numero">Costo unitario</th>
-            </tr>
-          </thead>
-          <tbody>
-            {precios.map((p) => (
-              <tr key={p.id}>
-                <td>{nombreDe(productos, p.producto_id)}</td>
-                <td>{nombreDe(proveedores, p.proveedor_id)}</td>
-                <td className="numero">{formatearMoneda(p.costo_unitario)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function AreasCard({ areas, guardar }) {
-  const [nombre, setNombre] = useState("");
-
-  async function enviar(e) {
-    e.preventDefault();
-    if (await guardar("POST", "/api/areas", { nombre }, "Área creada")) setNombre("");
-  }
-
-  return (
-    <div className="card">
-      <h2>Áreas</h2>
-      <form className="grid-form" onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <label>
-          Nombre
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} required />
-        </label>
-        <div>
-          <button className="primario" type="submit">Agregar</button>
-        </div>
-      </form>
-      <p className="vacio" style={{ margin: 0 }}>
-        {areas.length === 0 ? "No hay áreas." : areas.map((a) => a.nombre).join(", ")}
-      </p>
-    </div>
-  );
-}
-
-function CuadrillasCard({ cuadrillas, areas, guardar }) {
-  const VACIO = { nombre: "", area_id: "" };
-  const [form, setForm] = useState(VACIO);
-
-  async function enviar(e) {
-    e.preventDefault();
-    const cuerpo = { nombre: form.nombre, area_id: form.area_id ? Number(form.area_id) : null };
-    if (await guardar("POST", "/api/cuadrillas", cuerpo, "Cuadrilla creada")) setForm(VACIO);
-  }
-
-  return (
-    <div className="card">
-      <h2>Cuadrillas</h2>
-      <form onSubmit={enviar} style={{ marginBottom: 12 }}>
-        <div className="grid-form">
-          <label>
-            Nombre
-            <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} required />
-          </label>
-          <label>
-            Área
-            <select value={form.area_id} onChange={(e) => setForm({ ...form, area_id: e.target.value })}>
-              <option value="">Sin área</option>
-              {areas.map((a) => (
-                <option key={a.id} value={a.id}>{a.nombre}</option>
-              ))}
-            </select>
-          </label>
-          <div>
-            <button className="primario" type="submit">Agregar</button>
-          </div>
-        </div>
-      </form>
-      {cuadrillas.length === 0 ? (
-        <p className="vacio">No hay cuadrillas.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Cuadrilla</th>
-              <th>Área</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cuadrillas.map((c) => (
-              <tr key={c.id}>
-                <td>{c.nombre}</td>
-                <td>{nombreDe(areas, c.area_id)}</td>
+            {items.map((item) => (
+              <tr key={item.id}>
+                {columnas.map((c) => (
+                  <td key={c.etiqueta} className={c.numero ? "numero" : ""}>{c.valor(item)}</td>
+                ))}
+                <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+                  {editable && <button onClick={() => editar(item)}>Editar</button>}{" "}
+                  <button onClick={() => borrar(item)}>Eliminar</button>
+                </td>
               </tr>
             ))}
           </tbody>
