@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Producto
-from app.services.stock import stock_teorico
+from app.services.stock import stock_teorico, ultimo_costo_pedido
 
 router = APIRouter(prefix="/api", tags=["stock"])
 
@@ -28,6 +28,33 @@ def stock_general(db: Session = Depends(get_db)):
         }
         for p in productos
     ]
+
+
+@router.get("/valorizacion")
+def valorizacion(db: Session = Depends(get_db)):
+    """Valor del inventario: stock teórico × costo del último pedido de cada producto.
+
+    Los productos que nunca se han pedido quedan sin costo y no suman al total.
+    """
+    filas = []
+    total = ZERO
+    for p in db.scalars(select(Producto).order_by(Producto.nombre)).all():
+        stock = stock_teorico(db, p.id)
+        costo = ultimo_costo_pedido(db, p.id)
+        valor = stock * costo if costo is not None else None
+        if valor is not None:
+            total += valor
+        filas.append(
+            {
+                "producto_id": p.id,
+                "nombre": p.nombre,
+                "categoria": p.categoria.nombre,
+                "stock_teorico": stock,
+                "costo_ultimo_pedido": costo,
+                "valor": valor,
+            }
+        )
+    return {"productos": filas, "total": total}
 
 
 @router.get("/reposicion")

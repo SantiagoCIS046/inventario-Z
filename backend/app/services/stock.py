@@ -12,7 +12,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Conteo, ConteoDetalle, Movimiento, TipoMovimiento
+from app.models import Conteo, ConteoDetalle, Movimiento, Pedido, PedidoLinea, TipoMovimiento
 
 ZERO = Decimal("0")
 
@@ -51,6 +51,17 @@ def stock_teorico(db: Session, producto_id: int) -> Decimal:
     for movimiento in movimientos_desde(db, producto_id, desde):
         total += efecto(movimiento)
     return total
+
+
+def ultimo_costo_pedido(db: Session, producto_id: int) -> Decimal | None:
+    """Costo unitario del producto en el pedido más reciente. None si nunca se pidió."""
+    return db.scalar(
+        select(PedidoLinea.costo_unitario)
+        .join(Pedido, Pedido.id == PedidoLinea.pedido_id)
+        .where(PedidoLinea.producto_id == producto_id)
+        .order_by(Pedido.fecha.desc(), Pedido.id.desc())
+        .limit(1)
+    )
 
 
 def salidas_desde(db: Session, producto_id: int, desde: datetime | None) -> Decimal:
