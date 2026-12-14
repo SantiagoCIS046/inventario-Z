@@ -147,10 +147,13 @@ export default function Conteos() {
                   <td className="numero">{formatearNumero(r.stock_teorico)}</td>
                   <td className="numero">{formatearNumero(r.cantidad_fisica)}</td>
                   <td className={`numero ${r.diferencia < 0 ? "negativo" : r.diferencia > 0 ? "positivo" : ""}`}>
-                    {r.diferencia > 0 ? "+" : ""}
-                    {formatearNumero(r.diferencia)}
+                    {r.sin_conteo_previo
+                      ? "—"
+                      : `${r.diferencia > 0 ? "+" : ""}${formatearNumero(r.diferencia)}`}
                   </td>
-                  <td className="numero">{formatearNumero(r.consumo_periodo)}</td>
+                  <td className="numero">
+                    {r.sin_conteo_previo ? "Conteo inicial" : formatearNumero(r.consumo_periodo)}
+                  </td>
                 </tr>
               ))}
             </tbody>

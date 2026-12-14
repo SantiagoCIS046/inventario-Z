@@ -16,18 +16,21 @@ ZERO = Decimal("0")
 @router.get("/stock")
 def stock_general(db: Session = Depends(get_db)):
     productos = db.scalars(select(Producto).order_by(Producto.nombre)).all()
-    return [
-        {
-            "producto_id": p.id,
-            "nombre": p.nombre,
-            "categoria": p.categoria.nombre,
-            "unidad": p.unidad,
-            "stock_teorico": stock_teorico(db, p.id),
-            "stock_minimo": p.stock_minimo,
-            "bajo_minimo": stock_teorico(db, p.id) <= p.stock_minimo,
-        }
-        for p in productos
-    ]
+    filas = []
+    for p in productos:
+        stock = stock_teorico(db, p.id)
+        filas.append(
+            {
+                "producto_id": p.id,
+                "nombre": p.nombre,
+                "categoria": p.categoria.nombre,
+                "unidad": p.unidad,
+                "stock_teorico": stock,
+                "stock_minimo": p.stock_minimo,
+                "bajo_minimo": stock <= p.stock_minimo,
+            }
+        )
+    return filas
 
 
 @router.get("/valorizacion")

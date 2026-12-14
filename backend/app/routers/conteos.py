@@ -64,6 +64,7 @@ def registrar_conteo(data: ConteoIn, db: Session = Depends(get_db)):
                 "cantidad_fisica": detalle.cantidad_fisica,
                 "diferencia": detalle.cantidad_fisica - teorico,
                 "consumo_periodo": consumo,
+                "sin_conteo_previo": desde is None,
             }
         )
 

@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: inventario
       POSTGRES_DB: inventario
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +21,7 @@ services:
       DATABASE_URL: postgresql+psycopg://inventario:inventario@db:5432/inventario
       CORS_ORIGINS: '["http://localhost:5173"]'
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
     depends_on:
@@ -35,7 +35,7 @@ services:
     environment:
       VITE_API_URL: http://localhost:8000
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ./frontend:/app
     depends_on:

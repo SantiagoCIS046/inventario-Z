@@ -48,6 +48,10 @@ def crear_pedido(data: PedidoIn, db: Session = Depends(get_db)):
     if not data.lineas:
         raise HTTPException(status_code=400, detail="El pedido no tiene líneas")
 
+    ids = [linea.producto_id for linea in data.lineas]
+    if len(set(ids)) != len(ids):
+        raise HTTPException(status_code=400, detail="Hay productos repetidos en el pedido")
+
     pedido = Pedido(proveedor_id=proveedor.id)
     for linea in data.lineas:
         if linea.cantidad <= 0:
