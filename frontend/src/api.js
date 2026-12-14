@@ -24,6 +24,7 @@ async function request(method, ruta, cuerpo) {
 export const api = {
   get: (ruta) => request("GET", ruta),
   post: (ruta, cuerpo) => request("POST", ruta, cuerpo),
+  put: (ruta, cuerpo) => request("PUT", ruta, cuerpo),
 };
 
 export function formatearNumero(valor) {

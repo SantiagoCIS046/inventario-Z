@@ -1,12 +1,16 @@
 import { useState } from "react";
+import Catalogos from "./pages/Catalogos.jsx";
 import Conteos from "./pages/Conteos.jsx";
 import Movimientos from "./pages/Movimientos.jsx";
+import Pedidos from "./pages/Pedidos.jsx";
 import Stock from "./pages/Stock.jsx";
 
 const SECCIONES = [
   { id: "stock", texto: "Stock", Componente: Stock },
   { id: "movimientos", texto: "Movimientos", Componente: Movimientos },
   { id: "conteos", texto: "Conteos", Componente: Conteos },
+  { id: "pedidos", texto: "Pedidos", Componente: Pedidos },
+  { id: "catalogos", texto: "Catálogos", Componente: Catalogos },
 ];
 
 export default function App() {

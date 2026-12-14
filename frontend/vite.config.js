@@ -6,5 +6,9 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    watch: {
+      // En Windows con Docker, los cambios de archivos no siempre llegan; el sondeo los detecta.
+      usePolling: true,
+    },
   },
 });
