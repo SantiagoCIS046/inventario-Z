@@ -49,6 +49,34 @@ export function periodoActual() {
   return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
 }
 
+// "2026-12" -> "DIC 2026", como se muestra en el encabezado.
+export function formatearPeriodo(periodo) {
+  const [anio, mes] = periodo.split("-").map(Number);
+  const nombre = new Date(anio, mes - 1, 1).toLocaleString("es-CO", { month: "short" });
+  return `${nombre.replace(".", "").toUpperCase()} ${anio}`;
+}
+
+// Descarga un archivo que genera la API (por ejemplo el cierre mensual en Excel).
+export async function descargarDeApi(ruta, nombre) {
+  const respuesta = await fetch(`${API_URL}${ruta}`);
+  if (!respuesta.ok) {
+    let mensaje = `Error ${respuesta.status}`;
+    try {
+      const datos = await respuesta.json();
+      if (typeof datos.detail === "string") mensaje = datos.detail;
+    } catch {
+      // la respuesta no es JSON; se deja el mensaje genérico
+    }
+    throw new Error(mensaje);
+  }
+  const url = URL.createObjectURL(await respuesta.blob());
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(url);
+}
+
 // Descarga una tabla como CSV con separador ";" para que Excel en español la abra en columnas.
 export function descargarCsv(nombre, cabeceras, filas) {
   const celda = (valor) => `"${String(valor ?? "").replaceAll('"', '""')}"`;

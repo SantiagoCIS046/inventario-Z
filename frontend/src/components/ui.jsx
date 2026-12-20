@@ -37,14 +37,20 @@ export function Mensaje({ tipo = "error", children }) {
   );
 }
 
+// Matriz de estados de la especificación. La alerta roja es solo para los sobrantes.
 const ESTILOS_ESTADO = {
+  NEGATIVO: "bg-amber-100 text-amber-800 font-semibold",
   OK: "bg-ok text-ok-texto",
   SALIDA: "bg-salida text-salida-texto",
   SOBRANTE: "bg-alerta text-alerta-texto font-bold",
   PENDIENTE: "bg-gray-100 text-gray-500",
 };
 
-const TEXTO_ESTADO = { SOBRANTE: "SOBRANTE (ALERTA)" };
+const TEXTO_ESTADO = {
+  SOBRANTE: "SOBRANTE (ALERTA)",
+  NEGATIVO: "NEGATIVO (SIN FACT.)",
+  SALIDA: "SALIDA / FALTANTE",
+};
 
 export function BadgeEstado({ estado }) {
   return (
@@ -61,6 +67,11 @@ export function Campo({ etiqueta, children, className = "" }) {
       {children}
     </label>
   );
+}
+
+// Nombre del módulo, igual que en la barra de pasos.
+export function TituloModulo({ children }) {
+  return <h2 className="text-lg font-bold text-gray-900">{children}</h2>;
 }
 
 export function Vacio({ children }) {

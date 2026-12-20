@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, formatearFecha, formatearMoneda, formatearNumero, periodoActual } from "../api.js";
+import { AlertTriangle, Send } from "lucide-react";
+import { api, formatearMoneda, formatearNumero } from "../api.js";
 import {
   Campo,
   Mensaje,
   Tarjeta,
+  TituloModulo,
   Vacio,
   claseInput,
   claseNum,
@@ -12,32 +14,58 @@ import {
   clasePrimario,
 } from "../components/ui.jsx";
 
-const FORM_VACIO = { cuadrilla_id: "", producto_id: "", cantidad: "", observacion: "" };
+const FORM_VACIO = {
+  dependencia_id: "",
+  producto_id: "",
+  cuadrilla_id: "",
+  cantidad: "",
+  fecha: hoy(),
+  nota: "",
+};
 
-export default function Despachos() {
-  const [periodo, setPeriodo] = useState(periodoActual());
+export default function Despachos({ periodo, dependenciaInicial }) {
+  const [dependencias, setDependencias] = useState([]);
   const [cuadrillas, setCuadrillas] = useState([]);
   const [productos, setProductos] = useState([]);
-  const [costos, setCostos] = useState({});
+  const [acumulado, setAcumulado] = useState([]); // acumulado del mes por dependencia
   const [historial, setHistorial] = useState([]);
+  const [filtroHistorial, setFiltroHistorial] = useState(dependenciaInicial ?? "");
   const [form, setForm] = useState(FORM_VACIO);
-  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  // Al llegar desde el conteo, se fija la dependencia que el operador quiere revisar.
+  useEffect(() => {
+    if (dependenciaInicial) {
+      setFiltroHistorial(dependenciaInicial);
+      setForm((f) => ({ ...f, dependencia_id: dependenciaInicial, producto_id: "", cuadrilla_id: "" }));
+    }
+  }, [dependenciaInicial]);
 
   async function cargar() {
     try {
-      const [cu, stock, inventario, movimientos] = await Promise.all([
+      const [deps, cuads, prods] = await Promise.all([
+        api.get("/api/dependencias"),
         api.get("/api/cuadrillas"),
-        api.get("/api/stock"),
-        api.get(`/api/inventario?mes=${periodo}`),
-        api.get(`/api/movimientos?tipo=salida&mes=${periodo}&limite=500`),
+        api.get("/api/productos"),
       ]);
-      setCuadrillas(cu);
-      setProductos(stock);
-      setCostos(Object.fromEntries(inventario.filas.map((f) => [f.producto_id, f.costo_unitario])));
-      setHistorial(movimientos);
-      setError("");
+      const acumulados = await Promise.all(
+        deps.map((d) => api.get(`/api/dependencias/${d.id}/acumulado?mes=${periodo}`).then((a) => ({ id: d.id, ...a })))
+      );
+      setDependencias(deps);
+      setCuadrillas(cuads);
+      setProductos(prods);
+      setAcumulado(acumulados);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function cargarHistorial() {
+    try {
+      const url = `/api/despachos?mes=${periodo}&limite=500` + (filtroHistorial ? `&dependencia_id=${filtroHistorial}` : "");
+      setHistorial(await api.get(url));
     } catch (e) {
       setError(e.message);
     }
@@ -47,43 +75,59 @@ export default function Despachos() {
     cargar();
   }, [periodo]);
 
-  const cuadrilla = cuadrillas.find((c) => String(c.id) === form.cuadrilla_id);
-  const producto = productos.find((p) => String(p.producto_id) === form.producto_id);
-  const costo = producto ? costos[producto.producto_id] : null;
-  const totalEstimado = costo != null && form.cantidad ? costo * Number(form.cantidad) : null;
+  useEffect(() => {
+    cargarHistorial();
+  }, [periodo, filtroHistorial]);
 
-  const nombreCuadrilla = (id) => cuadrillas.find((c) => c.id === id)?.nombre ?? "—";
-  const nombreProducto = (id) => productos.find((p) => p.producto_id === id)?.nombre ?? "—";
+  // Al elegir la dependencia, el catálogo se filtra a sus insumos permitidos.
+  const productosPermitidos = form.dependencia_id
+    ? productos.filter((p) => String(p.dependencia_id) === String(form.dependencia_id))
+    : [];
+  const cuadrillasPermitidas = form.dependencia_id
+    ? cuadrillas.filter((c) => String(c.dependencia_id) === String(form.dependencia_id))
+    : [];
 
-  // Consumo del mes agrupado por cuadrilla, valorizado con el costo de cada despacho.
-  const consumoPorCuadrilla = useMemo(() => {
-    const mapa = new Map();
-    for (const m of historial) {
-      const actual = mapa.get(m.cuadrilla_id) ?? { despachos: 0, total: 0 };
-      actual.despachos += 1;
-      actual.total += Number(m.cantidad) * Number(m.costo_unitario ?? 0);
-      mapa.set(m.cuadrilla_id, actual);
-    }
-    return [...mapa.entries()].map(([id, valor]) => ({ id, nombre: nombreCuadrilla(id), ...valor }));
-  }, [historial, cuadrillas]);
+  const seleccionado = useMemo(
+    () => productos.find((p) => String(p.id) === String(form.producto_id)),
+    [productos, form.producto_id]
+  );
 
-  async function despachar(evento) {
+  // Acumulado del mes de la dependencia elegida, y del material elegido dentro de ella.
+  const acumuladoDependencia = acumulado.find((a) => String(a.id) === String(form.dependencia_id));
+  const acumuladoMaterial = acumuladoDependencia?.productos.find(
+    (p) => String(p.producto_id) === String(form.producto_id)
+  );
+  const cantidadAcumulada = seleccionado
+    ? Number(acumuladoMaterial?.cantidad ?? 0)
+    : (acumuladoDependencia?.productos ?? []).reduce((suma, p) => suma + Number(p.cantidad), 0);
+
+  const disponible = Number(seleccionado?.stock_facturado ?? 0);
+  const pedida = Number(form.cantidad) || 0;
+  const faltante = seleccionado && pedida > disponible ? pedida - disponible : 0;
+
+  async function enviar(evento, confirmarNegativo = false) {
     evento.preventDefault();
     setError("");
     setOk("");
     setEnviando(true);
     try {
-      await api.post("/api/movimientos", {
+      const datos = await api.post("/api/despachos", {
+        dependencia_id: Number(form.dependencia_id),
         producto_id: Number(form.producto_id),
-        tipo: "salida",
-        cantidad: Number(form.cantidad),
-        cuadrilla_id: Number(form.cuadrilla_id),
-        area_id: cuadrilla?.area_id ?? null,
-        observacion: form.observacion || null,
+        cuadrilla_id: form.cuadrilla_id ? Number(form.cuadrilla_id) : null,
+        cantidad: pedida,
+        fecha: form.fecha || null,
+        nota: form.nota || null,
+        confirmar_negativo: confirmarNegativo,
       });
-      setOk(`Despacho registrado: ${form.cantidad} × ${producto.nombre} para ${cuadrilla.nombre}`);
-      setForm({ ...FORM_VACIO, cuadrilla_id: form.cuadrilla_id });
+      setOk(
+        Number(datos.cantidad_negativa) > 0
+          ? `Despacho registrado. ${formatearNumero(datos.cantidad_negativa)} unidades quedaron en negativo, pendientes de factura.`
+          : "Despacho registrado."
+      );
+      setForm({ ...FORM_VACIO, dependencia_id: form.dependencia_id, fecha: form.fecha });
       await cargar();
+      await cargarHistorial();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -92,134 +136,212 @@ export default function Despachos() {
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
-      <div className="space-y-4">
-        <Tarjeta titulo="Nuevo despacho">
-          <form onSubmit={despachar} className="space-y-3">
-            <Campo etiqueta="Cuadrilla">
-              <select className={claseInput} required value={form.cuadrilla_id} onChange={(e) => setForm({ ...form, cuadrilla_id: e.target.value })}>
-                <option value="">Seleccionar…</option>
-                {cuadrillas.map((c) => (
-                  <option key={c.id} value={c.id}>{c.nombre}</option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Producto">
-              <select className={claseInput} required value={form.producto_id} onChange={(e) => setForm({ ...form, producto_id: e.target.value })}>
-                <option value="">Seleccionar…</option>
-                {productos.map((p) => (
-                  <option key={p.producto_id} value={p.producto_id}>
-                    {p.nombre} (stock {formatearNumero(p.stock_teorico)})
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <div className="grid grid-cols-2 gap-3">
-              <Campo etiqueta="Cantidad">
-                <input
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  max={producto ? producto.stock_teorico : undefined}
-                  required
-                  className={claseInput}
-                  value={form.cantidad}
-                  onChange={(e) => setForm({ ...form, cantidad: e.target.value })}
-                />
-              </Campo>
-              <Campo etiqueta="Costo unitario">
-                <div className="py-1.5 text-sm font-normal tabular-nums text-gray-800">{formatearMoneda(costo)}</div>
-              </Campo>
-            </div>
-            <Campo etiqueta="Observación">
-              <input className={claseInput} value={form.observacion} onChange={(e) => setForm({ ...form, observacion: e.target.value })} />
-            </Campo>
-            <div className="flex items-center justify-between rounded bg-gray-50 px-3 py-2 text-sm">
-              <span className="text-gray-600">Costo del despacho</span>
-              <strong className="tabular-nums">{formatearMoneda(totalEstimado)}</strong>
-            </div>
-            <button type="submit" className={`${clasePrimario} w-full justify-center`} disabled={enviando}>
-              {enviando ? "Registrando…" : "Registrar despacho"}
-            </button>
-          </form>
-          <div className="mt-3 space-y-2">
-            <Mensaje>{error}</Mensaje>
-            <Mensaje tipo="ok">{ok}</Mensaje>
-          </div>
-        </Tarjeta>
+    <div className="space-y-4">
+      <TituloModulo>3. Despacho Diario</TituloModulo>
+      <Tarjeta titulo="Despacho diario a dependencia">
+        <form onSubmit={(e) => enviar(e, false)} className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Campo etiqueta="Dependencia solicitante">
+            <select
+              className={claseInput}
+              required
+              value={form.dependencia_id}
+              onChange={(e) => setForm({ ...form, dependencia_id: e.target.value, producto_id: "", cuadrilla_id: "" })}
+            >
+              <option value="">Seleccionar…</option>
+              {dependencias.map((d) => (
+                <option key={d.id} value={d.id}>{d.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Material" className="md:col-span-2">
+            <select
+              className={claseInput}
+              required
+              disabled={!form.dependencia_id}
+              value={form.producto_id}
+              onChange={(e) => setForm({ ...form, producto_id: e.target.value })}
+            >
+              <option value="">{form.dependencia_id ? "Seleccionar…" : "Elige la dependencia primero"}</option>
+              {productosPermitidos.map((p) => (
+                <option key={p.id} value={p.id}>{p.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Cuadrilla (opcional)">
+            <select
+              className={claseInput}
+              disabled={!form.dependencia_id}
+              value={form.cuadrilla_id}
+              onChange={(e) => setForm({ ...form, cuadrilla_id: e.target.value })}
+            >
+              <option value="">Sin cuadrilla</option>
+              {cuadrillasPermitidas.map((c) => (
+                <option key={c.id} value={c.id}>{c.nombre}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Cantidad">
+            <input
+              type="number"
+              min="0.001"
+              step="0.001"
+              required
+              className={claseInput}
+              value={form.cantidad}
+              onChange={(e) => setForm({ ...form, cantidad: e.target.value })}
+            />
+          </Campo>
+          <Campo etiqueta="Fecha">
+            <input
+              type="date"
+              className={claseInput}
+              value={form.fecha}
+              onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+            />
+          </Campo>
+          <Campo etiqueta="Observación" className="md:col-span-2 xl:col-span-4">
+            <input
+              className={claseInput}
+              placeholder="Para qué labor o reparación"
+              value={form.nota}
+              onChange={(e) => setForm({ ...form, nota: e.target.value })}
+            />
+          </Campo>
 
-        <Tarjeta titulo="Consumo del mes por cuadrilla">
-          {consumoPorCuadrilla.length === 0 ? (
-            <Vacio>No hay despachos en este mes.</Vacio>
-          ) : (
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className={claseTh}>Cuadrilla</th>
-                  <th className={`${claseTh} text-right`}>Despachos</th>
-                  <th className={`${claseTh} text-right`}>Costo (COP)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {consumoPorCuadrilla.map((c) => (
-                  <tr key={c.id} className="odd:bg-white even:bg-zebra">
-                    <td className={claseTd}>{c.nombre}</td>
-                    <td className={`${claseTd} ${claseNum}`}>{c.despachos}</td>
-                    <td className={`${claseTd} ${claseNum}`}>{formatearMoneda(c.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {form.dependencia_id && (
+            <div className="rounded bg-gray-50 px-3 py-2 text-xs text-gray-700 md:col-span-3 xl:col-span-6">
+              <p>
+                Stock disponible en bodega:{" "}
+                <strong className="tabular-nums">{seleccionado ? formatearNumero(seleccionado.stock_facturado) : "—"}</strong>
+                {seleccionado && Number(seleccionado.cantidad_negativos) > 0 && (
+                  <span className="text-amber-700"> · {formatearNumero(seleccionado.cantidad_negativos)} en negativo</span>
+                )}
+              </p>
+              <p className="mt-1">
+                Acumulado del mes para {acumuladoDependencia?.dependencia ?? "esta dependencia"}:{" "}
+                <strong className="tabular-nums">{formatearNumero(cantidadAcumulada)}</strong>{" "}
+                {seleccionado ? `unidades de ${seleccionado.nombre}` : "unidades de todos sus materiales"} ·{" "}
+                <strong className="tabular-nums">{formatearMoneda(acumuladoDependencia?.costo_total ?? 0)}</strong>{" "}
+                en el mes
+              </p>
+            </div>
           )}
-        </Tarjeta>
-      </div>
 
-      <Tarjeta
-        titulo="Historial de despachos"
-        acciones={
-          <input
-            type="month"
-            className={claseInput}
-            value={periodo}
-            onChange={(e) => e.target.value && setPeriodo(e.target.value)}
-          />
-        }
-      >
-        {historial.length === 0 ? (
-          <Vacio>No hay despachos registrados en este mes.</Vacio>
-        ) : (
+          <div className="md:col-span-3 xl:col-span-6">
+            <button type="submit" className={clasePrimario} disabled={enviando || faltante > 0}>
+              <Send size={16} /> Registrar despacho
+            </button>
+          </div>
+        </form>
+
+        {faltante > 0 && (
+          <div className="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
+            <p className="flex items-start gap-2 text-sm text-amber-900">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>
+                Pides {formatearNumero(pedida)} y el stock facturado es {formatearNumero(disponible)}.
+                Faltan <strong>{formatearNumero(faltante)}</strong>. Solo puedes continuar si el material
+                existe físicamente en bodega y aún no lo ha facturado el proveedor; esas unidades quedarán
+                registradas como negativo.
+              </span>
+            </p>
+            <button
+              type="button"
+              className="mt-3 inline-flex items-center gap-1.5 rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              disabled={enviando}
+              onClick={(e) => enviar(e, true)}
+            >
+              Registrar diferencia como Negativo (físico sin facturar): {formatearNumero(faltante)} uds
+            </button>
+          </div>
+        )}
+
+        <div className="mt-3">
+          <Mensaje>{error}</Mensaje>
+          <Mensaje tipo="ok">{ok}</Mensaje>
+        </div>
+      </Tarjeta>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <Tarjeta titulo={`Historial de salidas del mes`}>
+          <div className="mb-3 flex items-end gap-3">
+            <Campo etiqueta="Dependencia">
+              <select className={claseInput} value={filtroHistorial} onChange={(e) => setFiltroHistorial(e.target.value)}>
+                <option value="">Todas</option>
+                {dependencias.map((d) => (
+                  <option key={d.id} value={d.id}>{d.nombre}</option>
+                ))}
+              </select>
+            </Campo>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
                   <th className={claseTh}>Fecha</th>
-                  <th className={claseTh}>Cuadrilla</th>
-                  <th className={claseTh}>Producto</th>
+                  <th className={claseTh}>Dependencia</th>
+                  <th className={claseTh}>Material</th>
                   <th className={`${claseTh} text-right`}>Cantidad</th>
-                  <th className={`${claseTh} text-right`}>Costo unit.</th>
-                  <th className={`${claseTh} text-right`}>Total</th>
+                  <th className={claseTh}>Tipo</th>
+                  <th className={`${claseTh} text-right`}>En negativo</th>
+                  <th className={`${claseTh} text-right`}>Costo total</th>
                   <th className={claseTh}>Observación</th>
                 </tr>
               </thead>
               <tbody>
-                {historial.map((m) => (
-                  <tr key={m.id} className="odd:bg-white even:bg-zebra">
-                    <td className={claseTd}>{formatearFecha(m.fecha)}</td>
-                    <td className={claseTd}>{nombreCuadrilla(m.cuadrilla_id)}</td>
-                    <td className={claseTd}>{nombreProducto(m.producto_id)}</td>
-                    <td className={`${claseTd} ${claseNum}`}>{formatearNumero(m.cantidad)}</td>
-                    <td className={`${claseTd} ${claseNum}`}>{formatearMoneda(m.costo_unitario)}</td>
-                    <td className={`${claseTd} ${claseNum}`}>
-                      {formatearMoneda(Number(m.cantidad) * Number(m.costo_unitario ?? 0))}
+                {historial.map((d) => (
+                  <tr key={d.id} className="odd:bg-white even:bg-zebra">
+                    <td className={claseTd}>{d.fecha}</td>
+                    <td className={claseTd}>{d.dependencia}</td>
+                    <td className={claseTd}>{d.producto}</td>
+                    <td className={`${claseTd} ${claseNum}`}>{formatearNumero(d.cantidad)}</td>
+                    <td className={claseTd}>
+                      {d.es_negativo ? (
+                        <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Con negativo</span>
+                      ) : (
+                        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">Normal</span>
+                      )}
                     </td>
-                    <td className={`${claseTd} text-gray-500`}>{m.observacion ?? ""}</td>
+                    <td className={`${claseTd} ${claseNum} ${d.es_negativo ? "font-semibold text-amber-700" : "text-gray-400"}`}>
+                      {formatearNumero(d.cantidad_negativa)}
+                    </td>
+                    <td className={`${claseTd} ${claseNum}`}>{formatearMoneda(d.costo_total)}</td>
+                    <td className={`${claseTd} text-xs text-gray-600`}>{d.nota ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </Tarjeta>
+          {historial.length === 0 && <Vacio>Todavía no hay salidas en este mes.</Vacio>}
+        </Tarjeta>
+
+        <Tarjeta titulo="Acumulado del mes por dependencia">
+          <ul className="space-y-4">
+            {acumulado.map((a) => (
+              <li key={a.id}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm font-semibold">{a.dependencia}</p>
+                  <p className="text-sm font-semibold tabular-nums">{formatearMoneda(a.costo_total)}</p>
+                </div>
+                <p className="text-xs text-gray-500">
+                  {a.productos.length} materiales ·{" "}
+                  {formatearNumero(a.productos.reduce((s, p) => s + Number(p.cantidad), 0))} unidades
+                  {a.productos.some((p) => Number(p.cantidad_negativa) > 0) && (
+                    <span className="text-amber-700">
+                      {" "}· {formatearNumero(a.productos.reduce((s, p) => s + Number(p.cantidad_negativa), 0))} en negativo
+                    </span>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {acumulado.length === 0 && <Vacio>No hay dependencias registradas.</Vacio>}
+        </Tarjeta>
+      </div>
     </div>
   );
+}
+
+function hoy() {
+  return new Date().toISOString().slice(0, 10);
 }

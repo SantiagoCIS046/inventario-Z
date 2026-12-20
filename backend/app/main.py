@@ -5,13 +5,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.routers import (
-    areas,
+    ajustes,
     catalogos,
+    cierres,
     conteo_mensual,
-    conteos,
+    dependencias,
+    despachos,
     edicion,
+    facturas,
+    historial,
     inventario,
-    movimientos,
     pedidos,
     precios,
     stock,
@@ -40,15 +43,18 @@ app.add_middleware(
 )
 
 app.include_router(catalogos.router)
-app.include_router(areas.router)
+app.include_router(dependencias.router)
 app.include_router(precios.router)
-app.include_router(movimientos.router)
+app.include_router(facturas.router)
+app.include_router(despachos.router)
+app.include_router(ajustes.router)
+app.include_router(historial.router)
 app.include_router(stock.router)
-app.include_router(conteos.router)
 app.include_router(pedidos.router)
-app.include_router(edicion.router)
 app.include_router(inventario.router)
+app.include_router(cierres.router)
 app.include_router(conteo_mensual.router)
+app.include_router(edicion.router)
 
 
 @app.get("/health")

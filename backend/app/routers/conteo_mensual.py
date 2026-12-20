@@ -1,38 +1,27 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Conteo, ConteoDetalle, Producto
-from app.services.stock import limites_periodo
+from app.schemas import ConteoMensualIn
+from app.services.stock import limites_periodo, periodo_cerrado
 
 router = APIRouter(prefix="/api/conteos/mensual", tags=["conteo mensual"])
 
 
-class ConteoMensualIn(BaseModel):
-    cantidad_fisica: Decimal
-
-
 @router.put("/{periodo}/{producto_id}")
-def fijar_conteo_mensual(
-    periodo: str,
-    producto_id: int,
-    data: ConteoMensualIn,
-    db: Session = Depends(get_db),
-):
-    """Guarda el conteo físico de un producto para un mes. Si ya existe, lo reemplaza."""
-    limites_periodo(periodo)  # valida el formato
-    if data.cantidad_fisica < 0:
-        raise HTTPException(status_code=400, detail="El conteo físico no puede ser negativo")
+def fijar_conteo_mensual(periodo: str, producto_id: int, data: ConteoMensualIn, db: Session = Depends(get_db)):
+    """Guarda el conteo físico de un producto para el mes. Se puede corregir hasta el cierre."""
+    limites_periodo(periodo)
+    if periodo_cerrado(db, periodo):
+        raise HTTPException(status_code=409, detail=f"El periodo {periodo} ya está cerrado")
     if db.get(Producto, producto_id) is None:
         raise HTTPException(status_code=400, detail="El producto no existe")
 
     conteo = db.scalar(select(Conteo).where(Conteo.periodo == periodo))
     if conteo is None:
-        conteo = Conteo(periodo=periodo, observacion=f"Conteo {periodo}")
+        conteo = Conteo(periodo=periodo)
         db.add(conteo)
         db.flush()
 

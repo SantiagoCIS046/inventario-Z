@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Categoria, Producto, Proveedor
+from app.models import Categoria, Dependencia, Producto, Proveedor
 from app.schemas import (
     CategoriaIn,
     CategoriaOut,
@@ -14,6 +14,15 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api", tags=["catálogos"])
+
+
+def validar_producto(db: Session, datos: ProductoIn) -> None:
+    if db.get(Categoria, datos.categoria_id) is None:
+        raise HTTPException(status_code=400, detail="La categoría no existe")
+    if db.get(Dependencia, datos.dependencia_id) is None:
+        raise HTTPException(status_code=400, detail="La dependencia no existe")
+    if datos.proveedor_id is not None and db.get(Proveedor, datos.proveedor_id) is None:
+        raise HTTPException(status_code=400, detail="El proveedor no existe")
 
 
 @router.get("/categorias", response_model=list[CategoriaOut])
@@ -45,14 +54,16 @@ def crear_proveedor(data: ProveedorIn, db: Session = Depends(get_db)):
 
 
 @router.get("/productos", response_model=list[ProductoOut])
-def listar_productos(db: Session = Depends(get_db)):
-    return db.scalars(select(Producto).order_by(Producto.nombre)).all()
+def listar_productos(dependencia_id: int | None = None, db: Session = Depends(get_db)):
+    consulta = select(Producto).order_by(Producto.nombre)
+    if dependencia_id is not None:
+        consulta = consulta.where(Producto.dependencia_id == dependencia_id)
+    return db.scalars(consulta).all()
 
 
 @router.post("/productos", response_model=ProductoOut, status_code=201)
 def crear_producto(data: ProductoIn, db: Session = Depends(get_db)):
-    if db.get(Categoria, data.categoria_id) is None:
-        raise HTTPException(status_code=400, detail="La categoría no existe")
+    validar_producto(db, data)
     obj = Producto(**data.model_dump())
     db.add(obj)
     db.commit()

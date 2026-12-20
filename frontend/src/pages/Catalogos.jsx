@@ -13,7 +13,7 @@ export default function Catalogos() {
     proveedores: [],
     productos: [],
     precios: [],
-    areas: [],
+    dependencias: [],
     cuadrillas: [],
   });
   const [error, setError] = useState("");
@@ -21,15 +21,15 @@ export default function Catalogos() {
 
   async function cargar() {
     try {
-      const [categorias, proveedores, productos, precios, areas, cuadrillas] = await Promise.all([
+      const [categorias, proveedores, productos, precios, dependencias, cuadrillas] = await Promise.all([
         api.get("/api/categorias"),
         api.get("/api/proveedores"),
         api.get("/api/productos"),
         api.get("/api/precios"),
-        api.get("/api/areas"),
+        api.get("/api/dependencias"),
         api.get("/api/cuadrillas"),
       ]);
-      setDatos({ categorias, proveedores, productos, precios, areas, cuadrillas });
+      setDatos({ categorias, proveedores, productos, precios, dependencias, cuadrillas });
     } catch (e) {
       setError(e.message);
     }
@@ -90,7 +90,8 @@ export default function Catalogos() {
           campos={[
             { clave: "nombre", etiqueta: "Nombre", requerido: true },
             { clave: "categoria_id", etiqueta: "Categoría", requerido: true, opciones: opciones(datos.categorias) },
-            { clave: "area_id", etiqueta: "Área", opciones: opciones(datos.areas), textoVacio: "Sin área" },
+            { clave: "dependencia_id", etiqueta: "Dependencia", requerido: true, opciones: opciones(datos.dependencias) },
+            { clave: "proveedor_id", etiqueta: "Proveedor principal", opciones: opciones(datos.proveedores), textoVacio: "Sin proveedor" },
             { clave: "unidad", etiqueta: "Unidad" },
             { clave: "stock_minimo", etiqueta: "Stock mínimo", tipo: "number", paso: "0.001" },
             { clave: "despacho_mensual", etiqueta: "Despacho mensual", tipo: "number", paso: "0.001" },
@@ -98,16 +99,20 @@ export default function Catalogos() {
           columnas={[
             { etiqueta: "Producto", valor: (p) => p.nombre },
             { etiqueta: "Categoría", valor: (p) => nombreDe(datos.categorias, p.categoria_id) },
-            { etiqueta: "Área", valor: (p) => nombreDe(datos.areas, p.area_id) },
+            { etiqueta: "Dependencia", valor: (p) => nombreDe(datos.dependencias, p.dependencia_id) },
+            { etiqueta: "Proveedor", valor: (p) => nombreDe(datos.proveedores, p.proveedor_id) },
             { etiqueta: "Unidad", valor: (p) => p.unidad },
             { etiqueta: "Mínimo", valor: (p) => formatearNumero(p.stock_minimo), numero: true },
-            { etiqueta: "Despacho mensual", valor: (p) => formatearNumero(p.despacho_mensual), numero: true },
+            { etiqueta: "Stock facturado", valor: (p) => formatearNumero(p.stock_facturado), numero: true },
+            { etiqueta: "Negativos", valor: (p) => formatearNumero(p.cantidad_negativos), numero: true },
+            { etiqueta: "Costo promedio", valor: (p) => formatearMoneda(p.costo_promedio), numero: true },
           ]}
-          vacio={{ nombre: "", categoria_id: "", area_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" }}
+          vacio={{ nombre: "", categoria_id: "", dependencia_id: "", proveedor_id: "", unidad: "unidad", stock_minimo: "0", despacho_mensual: "0" }}
           aFormulario={(p) => ({
             nombre: p.nombre,
             categoria_id: String(p.categoria_id),
-            area_id: p.area_id ? String(p.area_id) : "",
+            dependencia_id: String(p.dependencia_id),
+            proveedor_id: p.proveedor_id ? String(p.proveedor_id) : "",
             unidad: p.unidad,
             stock_minimo: String(p.stock_minimo),
             despacho_mensual: String(p.despacho_mensual),
@@ -115,7 +120,8 @@ export default function Catalogos() {
           aCuerpo={(f) => ({
             nombre: f.nombre,
             categoria_id: Number(f.categoria_id),
-            area_id: f.area_id ? Number(f.area_id) : null,
+            dependencia_id: Number(f.dependencia_id),
+            proveedor_id: f.proveedor_id ? Number(f.proveedor_id) : null,
             unidad: f.unidad || "unidad",
             stock_minimo: Number(f.stock_minimo) || 0,
             despacho_mensual: Number(f.despacho_mensual) || 0,
@@ -130,17 +136,36 @@ export default function Catalogos() {
         items={datos.proveedores}
         campos={[
           { clave: "nombre", etiqueta: "Nombre", requerido: true },
+          { clave: "nit", etiqueta: "NIT" },
+          { clave: "contrato_ref", etiqueta: "Contrato" },
+          { clave: "monto_minimo_pedido", etiqueta: "Mínimo de pedido (COP)", tipo: "number", paso: "0.01" },
           { clave: "contacto", etiqueta: "Contacto" },
           { clave: "telefono", etiqueta: "Teléfono" },
         ]}
         columnas={[
           { etiqueta: "Nombre", valor: (p) => p.nombre },
-          { etiqueta: "Contacto", valor: (p) => p.contacto || "" },
+          { etiqueta: "NIT", valor: (p) => p.nit || "" },
+          { etiqueta: "Contrato", valor: (p) => p.contrato_ref || "" },
+          { etiqueta: "Mínimo de pedido", valor: (p) => formatearMoneda(p.monto_minimo_pedido), numero: true },
           { etiqueta: "Teléfono", valor: (p) => p.telefono || "" },
         ]}
-        vacio={{ nombre: "", contacto: "", telefono: "" }}
-        aFormulario={(p) => ({ nombre: p.nombre, contacto: p.contacto || "", telefono: p.telefono || "" })}
-        aCuerpo={(f) => ({ nombre: f.nombre, contacto: f.contacto || null, telefono: f.telefono || null })}
+        vacio={{ nombre: "", nit: "", contrato_ref: "", monto_minimo_pedido: "0", contacto: "", telefono: "" }}
+        aFormulario={(p) => ({
+          nombre: p.nombre,
+          nit: p.nit || "",
+          contrato_ref: p.contrato_ref || "",
+          monto_minimo_pedido: String(p.monto_minimo_pedido ?? 0),
+          contacto: p.contacto || "",
+          telefono: p.telefono || "",
+        })}
+        aCuerpo={(f) => ({
+          nombre: f.nombre,
+          nit: f.nit || null,
+          contrato_ref: f.contrato_ref || null,
+          monto_minimo_pedido: Number(f.monto_minimo_pedido) || 0,
+          contacto: f.contacto || null,
+          telefono: f.telefono || null,
+        })}
       />
 
       <TarjetaCatalogo
@@ -185,14 +210,20 @@ export default function Catalogos() {
 
       <TarjetaCatalogo
         {...comun}
-        titulo="Áreas"
-        ruta="/api/areas"
-        items={datos.areas}
-        campos={[{ clave: "nombre", etiqueta: "Nombre", requerido: true }]}
-        columnas={[{ etiqueta: "Nombre", valor: (a) => a.nombre }]}
-        vacio={{ nombre: "" }}
-        aFormulario={(a) => ({ nombre: a.nombre })}
-        aCuerpo={(f) => ({ nombre: f.nombre })}
+        titulo="Dependencias"
+        ruta="/api/dependencias"
+        items={datos.dependencias}
+        campos={[
+          { clave: "nombre", etiqueta: "Nombre", requerido: true },
+          { clave: "descripcion", etiqueta: "Descripción" },
+        ]}
+        columnas={[
+          { etiqueta: "Nombre", valor: (d) => d.nombre },
+          { etiqueta: "Descripción", valor: (d) => d.descripcion || "" },
+        ]}
+        vacio={{ nombre: "", descripcion: "" }}
+        aFormulario={(d) => ({ nombre: d.nombre, descripcion: d.descripcion || "" })}
+        aCuerpo={(f) => ({ nombre: f.nombre, descripcion: f.descripcion || null })}
       />
 
       <TarjetaCatalogo
@@ -202,15 +233,15 @@ export default function Catalogos() {
         items={datos.cuadrillas}
         campos={[
           { clave: "nombre", etiqueta: "Nombre", requerido: true },
-          { clave: "area_id", etiqueta: "Área", opciones: opciones(datos.areas), textoVacio: "Sin área" },
+          { clave: "dependencia_id", etiqueta: "Dependencia", opciones: opciones(datos.dependencias), textoVacio: "Sin dependencia" },
         ]}
         columnas={[
           { etiqueta: "Cuadrilla", valor: (c) => c.nombre },
-          { etiqueta: "Área", valor: (c) => nombreDe(datos.areas, c.area_id) },
+          { etiqueta: "Dependencia", valor: (c) => nombreDe(datos.dependencias, c.dependencia_id) },
         ]}
-        vacio={{ nombre: "", area_id: "" }}
-        aFormulario={(c) => ({ nombre: c.nombre, area_id: c.area_id ? String(c.area_id) : "" })}
-        aCuerpo={(f) => ({ nombre: f.nombre, area_id: f.area_id ? Number(f.area_id) : null })}
+        vacio={{ nombre: "", dependencia_id: "" }}
+        aFormulario={(c) => ({ nombre: c.nombre, dependencia_id: c.dependencia_id ? String(c.dependencia_id) : "" })}
+        aCuerpo={(f) => ({ nombre: f.nombre, dependencia_id: f.dependencia_id ? Number(f.dependencia_id) : null })}
       />
     </div>
   );

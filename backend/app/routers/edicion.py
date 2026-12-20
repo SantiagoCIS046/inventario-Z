@@ -3,11 +3,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Area, Categoria, Cuadrilla, PrecioProveedor, Producto, Proveedor
-from app.routers.areas import AreaIn, AreaOut, CuadrillaIn, CuadrillaOut
+from app.models import Categoria, Cuadrilla, Dependencia, PrecioProveedor, Producto, Proveedor
+from app.routers.catalogos import validar_producto
 from app.schemas import (
     CategoriaIn,
     CategoriaOut,
+    CuadrillaIn,
+    CuadrillaOut,
+    DependenciaIn,
+    DependenciaOut,
     ProductoIn,
     ProductoOut,
     ProveedorIn,
@@ -19,7 +23,7 @@ router = APIRouter(prefix="/api", tags=["edición de catálogos"])
 MSG_NOMBRE_REPETIDO = "Ya existe un registro con ese nombre"
 MSG_EN_USO = (
     "No se puede eliminar: está relacionado con otros registros "
-    "(productos, movimientos, pedidos o conteos)"
+    "(productos, facturas, despachos, pedidos o conteos)"
 )
 
 
@@ -88,8 +92,12 @@ def eliminar_proveedor(item_id: int, db: Session = Depends(get_db)):
 @router.put("/productos/{item_id}", response_model=ProductoOut)
 def editar_producto(item_id: int, data: ProductoIn, db: Session = Depends(get_db)):
     obj = _obtener(db, Producto, item_id, "El producto")
-    if db.get(Categoria, data.categoria_id) is None:
-        raise HTTPException(status_code=400, detail="La categoría no existe")
+    validar_producto(db, data)
+    if data.dependencia_id != obj.dependencia_id and (obj.stock_facturado != 0 or obj.cantidad_negativos != 0):
+        raise HTTPException(
+            status_code=409,
+            detail="No se puede cambiar la dependencia de un producto con stock o negativos pendientes",
+        )
     _aplicar(obj, data)
     _guardar(db, MSG_EN_USO)
     db.refresh(obj)
@@ -110,20 +118,20 @@ def eliminar_precio(item_id: int, db: Session = Depends(get_db)):
     return _eliminar(db, obj, MSG_EN_USO)
 
 
-# Áreas
+# Dependencias
 
-@router.put("/areas/{item_id}", response_model=AreaOut)
-def editar_area(item_id: int, data: AreaIn, db: Session = Depends(get_db)):
-    obj = _obtener(db, Area, item_id, "El área")
+@router.put("/dependencias/{item_id}", response_model=DependenciaOut)
+def editar_dependencia(item_id: int, data: DependenciaIn, db: Session = Depends(get_db)):
+    obj = _obtener(db, Dependencia, item_id, "La dependencia")
     _aplicar(obj, data)
     _guardar(db, MSG_NOMBRE_REPETIDO)
     db.refresh(obj)
     return obj
 
 
-@router.delete("/areas/{item_id}", status_code=204)
-def eliminar_area(item_id: int, db: Session = Depends(get_db)):
-    obj = _obtener(db, Area, item_id, "El área")
+@router.delete("/dependencias/{item_id}", status_code=204)
+def eliminar_dependencia(item_id: int, db: Session = Depends(get_db)):
+    obj = _obtener(db, Dependencia, item_id, "La dependencia")
     return _eliminar(db, obj, MSG_EN_USO)
 
 
@@ -132,8 +140,8 @@ def eliminar_area(item_id: int, db: Session = Depends(get_db)):
 @router.put("/cuadrillas/{item_id}", response_model=CuadrillaOut)
 def editar_cuadrilla(item_id: int, data: CuadrillaIn, db: Session = Depends(get_db)):
     obj = _obtener(db, Cuadrilla, item_id, "La cuadrilla")
-    if data.area_id is not None and db.get(Area, data.area_id) is None:
-        raise HTTPException(status_code=400, detail="El área no existe")
+    if data.dependencia_id is not None and db.get(Dependencia, data.dependencia_id) is None:
+        raise HTTPException(status_code=400, detail="La dependencia no existe")
     _aplicar(obj, data)
     _guardar(db, MSG_NOMBRE_REPETIDO)
     db.refresh(obj)
