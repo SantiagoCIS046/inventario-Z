@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
     Ajuste,
@@ -127,17 +127,67 @@ def _nombre(producto: Producto, campo: str) -> str | None:
     return objeto.nombre if objeto is not None else None
 
 
+_VACIO = Movimientos(recibido=ZERO, despachado=ZERO, ajuste=ZERO, negativa=ZERO, cruzados=ZERO)
+
+
+def movimientos_por_producto(db: Session, desde: date | None = None, hasta: date | None = None) -> dict[int, Movimientos]:
+    """Lo mismo que `movimientos`, para todo el catálogo: una consulta agrupada por tipo de movimiento."""
+
+    def agrupar(columna, producto_col, *condiciones) -> dict[int, Decimal]:
+        filas = db.execute(
+            select(producto_col, func.coalesce(func.sum(columna), 0)).where(*condiciones).group_by(producto_col)
+        ).all()
+        return {pid: Decimal(total or 0) for pid, total in filas}
+
+    recibido = agrupar(FacturaEntrada.cantidad, FacturaEntrada.producto_id,
+                       *_rango(FacturaEntrada.fecha, desde, hasta))
+    despachado = agrupar(DespachoDiario.cantidad, DespachoDiario.producto_id,
+                         *_rango(DespachoDiario.fecha, desde, hasta))
+    ajuste = agrupar(Ajuste.cantidad, Ajuste.producto_id, *_rango(Ajuste.fecha, desde, hasta))
+    negativa = agrupar(DespachoDiario.cantidad_negativa, DespachoDiario.producto_id,
+                       *_rango(DespachoDiario.fecha, desde, hasta))
+    cruzados = agrupar(FacturaEntrada.negativos_cruzados, FacturaEntrada.producto_id,
+                       *_rango(FacturaEntrada.fecha, desde, hasta))
+    ids = set().union(recibido, despachado, ajuste, negativa, cruzados)
+    return {
+        pid: Movimientos(
+            recibido=recibido.get(pid, ZERO),
+            despachado=despachado.get(pid, ZERO),
+            ajuste=ajuste.get(pid, ZERO),
+            negativa=negativa.get(pid, ZERO),
+            cruzados=cruzados.get(pid, ZERO),
+        )
+        for pid in ids
+    }
+
+
 def filas_periodo(db: Session, periodo: str) -> list[dict]:
-    """Tabla de conciliación de un periodo calculada desde los movimientos (periodo abierto)."""
+    """Tabla de conciliación de un periodo calculada desde los movimientos (periodo abierto).
+
+    Usa cuatro consultas agrupadas para todo el catálogo (antes eran unas 15 por producto).
+    """
     inicio, fin = limites_periodo(periodo)
     conteo = db.scalar(select(Conteo).where(Conteo.periodo == periodo))
     fisicos = {d.producto_id: d.cantidad_fisica for d in conteo.detalles} if conteo else {}
 
+    desde_inicio = movimientos_por_producto(db, desde=inicio)  # para el saldo al inicio del periodo
+    desde_fin = movimientos_por_producto(db, desde=fin)        # para los negativos al cierre
+    en_periodo = movimientos_por_producto(db, desde=inicio, hasta=fin)
+
+    productos = db.scalars(
+        select(Producto)
+        .options(joinedload(Producto.categoria), joinedload(Producto.dependencia), joinedload(Producto.proveedor))
+        .order_by(Producto.nombre)
+    ).unique().all()
+
     filas = []
-    productos = db.scalars(select(Producto).order_by(Producto.nombre)).all()
     for p in productos:
-        saldo, negativos_fin = _en_periodo(db, p, inicio, fin)
-        m = movimientos(db, p.id, inicio, fin)
+        teorico_hoy = p.stock_facturado - p.cantidad_negativos
+        m_ini = desde_inicio.get(p.id, _VACIO)
+        saldo = teorico_hoy - (m_ini.recibido - m_ini.despachado + m_ini.ajuste)
+        m_fin = desde_fin.get(p.id, _VACIO)
+        negativos_fin = p.cantidad_negativos - (m_fin.negativa - m_fin.cruzados)
+        m = en_periodo.get(p.id, _VACIO)
         teorico = saldo + m.recibido - m.despachado + m.ajuste
         fisico = fisicos.get(p.id)
         diferencia = fisico - teorico if fisico is not None else None
@@ -163,13 +213,6 @@ def filas_periodo(db: Session, periodo: str) -> list[dict]:
             )
         )
     return filas
-
-
-def _en_periodo(db: Session, producto: Producto, inicio: date, fin: date) -> tuple[Decimal, Decimal]:
-    """Saldo teórico al inicio del periodo y negativos al cierre del periodo."""
-    saldo, _ = estado_en_fecha(db, producto, inicio)
-    _, negativos_fin = estado_en_fecha(db, producto, fin)
-    return saldo, negativos_fin
 
 
 def fila(**datos) -> dict:
@@ -242,21 +285,26 @@ def referencia_costo(db: Session, producto: Producto) -> Decimal | None:
 def bolsa_acumulacion(db: Session) -> list[dict]:
     """Módulo 1: por proveedor, unidades pendientes (negativos + bajo mínimo) y su monto frente al mínimo."""
     resultado = []
+    precios = {
+        (pp.producto_id, pp.proveedor_id): pp.costo_unitario
+        for pp in db.scalars(select(PrecioProveedor)).all()
+    }
     for proveedor in db.scalars(select(Proveedor).order_by(Proveedor.nombre)).all():
         items = []
         total = ZERO
-        for p in db.scalars(select(Producto).where(Producto.proveedor_id == proveedor.id).order_by(Producto.nombre)):
+        consulta = (
+            select(Producto)
+            .options(joinedload(Producto.dependencia))
+            .where(Producto.proveedor_id == proveedor.id)
+            .order_by(Producto.nombre)
+        )
+        for p in db.scalars(consulta):
             cantidad = p.cantidad_negativos
             if p.stock_facturado <= p.stock_minimo:
                 cantidad += max(p.despacho_mensual + p.stock_minimo - p.stock_facturado, ZERO)
             if cantidad <= 0:
                 continue
-            precio = db.scalar(
-                select(PrecioProveedor.costo_unitario).where(
-                    PrecioProveedor.producto_id == p.id,
-                    PrecioProveedor.proveedor_id == proveedor.id,
-                )
-            )
+            precio = precios.get((p.id, proveedor.id))
             costo = precio if precio is not None else p.costo_promedio
             subtotal = cantidad * costo if costo is not None else None
             if subtotal is not None:
