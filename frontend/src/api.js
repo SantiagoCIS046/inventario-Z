@@ -29,6 +29,22 @@ export const api = {
   del: (ruta) => request("DELETE", ruta),
 };
 
+// Envío de formularios con archivo (multipart). El navegador pone el Content-Type con el límite.
+export async function enviarFormulario(ruta, formulario) {
+  const respuesta = await fetch(`${API_URL}${ruta}`, { method: "POST", body: formulario });
+  if (!respuesta.ok) {
+    let mensaje = `Error ${respuesta.status}`;
+    try {
+      const datos = await respuesta.json();
+      if (typeof datos.detail === "string") mensaje = datos.detail;
+    } catch {
+      // la respuesta no es JSON; se deja el mensaje genérico
+    }
+    throw new Error(mensaje);
+  }
+  return respuesta.json();
+}
+
 export function formatearNumero(valor) {
   if (valor === null || valor === undefined || valor === "") return "";
   return Number(valor).toLocaleString("es-CO", { maximumFractionDigits: 3 });

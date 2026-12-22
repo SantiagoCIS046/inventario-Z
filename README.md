@@ -111,3 +111,17 @@ en su propia transacción y queda registrado en la tabla `schema_migrations`.
 
 Para un cambio de esquema, agrega un archivo nuevo con el siguiente número, por ejemplo
 `002_nombre_del_cambio.sql`. No edites los archivos que ya se aplicaron.
+
+## Ramas
+
+- **`main`**: el trabajo del proyecto se hace directamente sobre esta rama.
+- **`Nathalia`**: la compañera Nathalia trabaja su parte desde esta rama. Debe trabajar desde `Nathalia` y no desde `main`.
+
+Para empezar a trabajar en la rama de Nathalia, la primera vez:
+
+```powershell
+git fetch origin
+git switch Nathalia
+```
+
+Después de eso, basta con `git switch Nathalia` para volver a ella.
