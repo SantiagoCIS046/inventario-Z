@@ -47,7 +47,7 @@ CPP           = (Valor actual + Valor factura) / (Unid. actuales + Unid. factura
 
 ## Stack
 
-- **Backend:** FastAPI + SQLAlchemy (PostgreSQL)
+- **Backend:** Node.js 22 + Express 5, SQL directo con `pg` sobre PostgreSQL, validación con zod
 - **Frontend:** React + Vite
 - **Base de datos:** PostgreSQL 16 en Docker
 
@@ -56,14 +56,34 @@ CPP           = (Valor actual + Valor factura) / (Unid. actuales + Unid. factura
 Requiere Docker Desktop.
 
 ```powershell
-docker compose up --build
+docker compose up
 ```
 
 - Web: http://localhost:5173
-- API y documentación: http://localhost:8000/docs
+- API: http://localhost:8000 (estado en http://localhost:8000/health)
 - PostgreSQL: 127.0.0.1:5433 (usuario y base `inventario`). Se usa el 5433 porque el 5432 lo ocupa un PostgreSQL instalado en Windows.
 
 Los servicios solo escuchan en `127.0.0.1`, así que no son accesibles desde otros equipos de la red.
+
+Para correr la API directamente en tu equipo, con la base de Docker encendida, crea `backend/.env`:
+
+```
+DATABASE_URL=postgresql://inventario:inventario@127.0.0.1:5433/inventario
+```
+
+y luego:
+
+```powershell
+cd backend
+npm install
+npm run dev
+```
+
+Datos de ejemplo, una sola vez y con la base vacía:
+
+```powershell
+docker compose run --rm api sh -c "npm install && npm run seed"
+```
 
 ## Pruebas
 
@@ -76,18 +96,18 @@ docker compose exec -T db psql -U inventario -d inventario -c "CREATE DATABASE i
 Luego, con el contenedor de la base en marcha:
 
 ```powershell
-docker compose run --rm -e TEST_DATABASE_URL=postgresql+psycopg://inventario:inventario@db:5432/inventario_test api sh -c "pip install -q -r requirements-dev.txt && pytest -q"
+docker compose run --rm -e TEST_DATABASE_URL=postgresql://inventario:inventario@db:5432/inventario_test api sh -c "npm install && npm test"
 ```
 
-Las 51 pruebas cubren, regla por regla, lo que define la especificación: ciclo de los negativos
+Las 69 pruebas cubren, regla por regla, lo que define la especificación: ciclo de los negativos
 (incluido el ejemplo de 15 unidades cruzadas contra una factura de 50), aislamiento por
 dependencia, fórmulas de conciliación y semáforo, costo promedio ponderado, estados del pedido
 con su monto mínimo, cierre mensual inmutable y atomicidad de las transacciones.
 
 ## Migraciones
 
-Al iniciar, el contenedor de la API aplica las migraciones de Alembic. Para un cambio en el modelo:
+Al iniciar, la API aplica en orden los archivos de `backend/src/db/migraciones/`. Cada archivo corre
+en su propia transacción y queda registrado en la tabla `schema_migrations`.
 
-```powershell
-docker compose run --rm api alembic revision --autogenerate -m "descripcion del cambio"
-```
+Para un cambio de esquema, agrega un archivo nuevo con el siguiente número, por ejemplo
+`002_nombre_del_cambio.sql`. No edites los archivos que ya se aplicaron.

@@ -16,14 +16,19 @@ services:
       retries: 10
 
   api:
-    build: ./backend
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
     environment:
-      DATABASE_URL: postgresql+psycopg://inventario:inventario@db:5432/inventario
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://inventario:inventario@db:5432/inventario
       CORS_ORIGINS: '["http://localhost:5173"]'
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
+      # node_modules en un volumen propio: los binarios de Linux no deben mezclarse con los de Windows.
+      - backend_modules:/app/node_modules
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +48,4 @@ services:
 
 volumes:
   pgdata:
+  backend_modules:
