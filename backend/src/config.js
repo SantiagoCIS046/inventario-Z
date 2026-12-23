@@ -8,7 +8,7 @@ function lista(valor) {
 
 export const config = {
   databaseUrl:
-    process.env.DATABASE_URL ?? "postgresql://inventario:inventario@localhost:5432/inventario",
+    process.env.DATABASE_URL ?? "postgresql://inventario:inventario@127.0.0.1:5433/inventario",
   corsOrigins: lista(process.env.CORS_ORIGINS ?? "http://localhost:5173"),
   host: process.env.HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 8000),
