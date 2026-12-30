@@ -6,7 +6,7 @@ import { Mensaje } from "./ui.jsx";
 // Módulo de Entradas: elegir dependencia, subir el PDF (cada página es una factura),
 // revisar el borrador de cada página y guardarla. Sus productos entran al inventario de la dependencia.
 
-function bytesDeBase64(base64) {
+export function bytesDeBase64(base64) {
   const binario = atob(base64);
   const bytes = new Uint8Array(binario.length);
   for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
@@ -31,7 +31,7 @@ function motivosNoConfiable(factura) {
   return motivos;
 }
 
-function borradorDesde(factura) {
+export function borradorDesde(factura) {
   const motivos = motivosNoConfiable(factura);
   return {
     motivos,
@@ -47,6 +47,7 @@ function borradorDesde(factura) {
     },
     lineas: factura.lineas.map((l) => ({
       descripcion: l.descripcion,
+      dependencia_id: l.dependencia_id ?? "",
       producto_id: l.producto_id ?? "",
       cantidad: l.cantidad ?? "",
       costo_unitario: l.costo_unitario ?? "",
@@ -61,7 +62,7 @@ function borradorDesde(factura) {
 }
 
 // Una línea cuadra si cantidad × costo coincide con el total de referencia del PDF.
-function cuadraLinea(l) {
+export function cuadraLinea(l) {
   if (l.referencia == null || l.referencia === "") return true;
   const calculado = (Number(l.cantidad) || 0) * (Number(l.costo_unitario) || 0);
   const referencia = Number(l.referencia);

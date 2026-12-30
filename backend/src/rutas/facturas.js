@@ -124,12 +124,16 @@ export default function rutasFacturas({ extraerPaginas } = {}) {
 
   /** Lee el PDF y devuelve un borrador por página (cada página es una factura). No guarda nada. */
   r.post("/facturas/escanear", subida, async (req, res) => {
-    const dependenciaId = Number(req.body?.dependencia_id);
-    if (!Number.isInteger(dependenciaId)) {
-      throw fallo(422, [{ loc: ["body", "dependencia_id"], msg: "Debe ser un número entero", type: "int_parsing" }]);
-    }
-    if (!(await una(pool, "SELECT id FROM dependencias WHERE id = $1", [dependenciaId]))) {
-      throw fallo(400, "La dependencia no existe");
+    const rawDep = req.body?.dependencia_id;
+    let dependenciaId = null;
+    if (rawDep !== undefined && rawDep !== null && String(rawDep).trim() !== "") {
+      dependenciaId = Number(rawDep);
+      if (!Number.isInteger(dependenciaId)) {
+        throw fallo(422, [{ loc: ["body", "dependencia_id"], msg: "Debe ser un número entero", type: "int_parsing" }]);
+      }
+      if (!(await una(pool, "SELECT id FROM dependencias WHERE id = $1", [dependenciaId]))) {
+        throw fallo(400, "La dependencia no existe");
+      }
     }
     const pdf = leerPdf(req.file);
 
@@ -141,9 +145,12 @@ export default function rutasFacturas({ extraerPaginas } = {}) {
       throw fallo(422, `No se pudo leer el PDF: ${error.message}`);
     }
 
-    const productos = await filas(pool, "SELECT id, nombre FROM productos WHERE dependencia_id = $1 ORDER BY id", [
-      dependenciaId,
-    ]);
+    const productos =
+      dependenciaId !== null
+        ? await filas(pool, "SELECT id, nombre, dependencia_id FROM productos WHERE dependencia_id = $1 ORDER BY id", [
+            dependenciaId,
+          ])
+        : await filas(pool, "SELECT id, nombre, dependencia_id FROM productos ORDER BY id");
     const facturas = [];
     for (const pagina of paginas) {
       const enc = pagina.encabezado;
@@ -157,6 +164,7 @@ export default function rutasFacturas({ extraerPaginas } = {}) {
           total: linea.total,
           base: linea.base ?? null,
           cuadra: linea.cuadra,
+          dependencia_id: dependenciaId ?? (sugerido ? sugerido.dependencia_id : null),
           producto_id: sugerido ? sugerido.id : null,
           producto_nombre: sugerido ? sugerido.nombre : null,
         };
@@ -164,7 +172,11 @@ export default function rutasFacturas({ extraerPaginas } = {}) {
       const advertencias = [...pagina.advertencias];
       if (!proveedor) advertencias.push("No se reconoció el proveedor; elíjalo antes de guardar.");
       if (lineas.some((l) => l.producto_id === null)) {
-        advertencias.push("Hay productos sin asociar en esta dependencia; asócielos antes de guardar.");
+        advertencias.push(
+          dependenciaId !== null
+            ? "Hay productos sin asociar en esta dependencia; asócielos antes de guardar."
+            : "Asigne el área y el producto correspondiente a cada material antes de guardar.",
+        );
       }
       facturas.push({
         pagina: pagina.pagina,

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { API_URL, api, formatearMoneda, formatearNumero } from "../api.js";
-import EscanearFactura from "../components/EscanearFactura.jsx";
+import { api, formatearMoneda, formatearNumero } from "../api.js";
 import {
   Campo,
   Mensaje,
@@ -63,10 +62,10 @@ export default function Facturas() {
   // Solo los materiales del proveedor y de la dependencia elegidos: el catálogo de cada área es exclusivo.
   const disponibles = cabecera.proveedor_id && cabecera.dependencia_id
     ? productos.filter(
-        (p) =>
-          String(p.proveedor_id) === String(cabecera.proveedor_id) &&
-          String(p.dependencia_id) === String(cabecera.dependencia_id)
-      )
+      (p) =>
+        String(p.proveedor_id) === String(cabecera.proveedor_id) &&
+        String(p.dependencia_id) === String(cabecera.dependencia_id)
+    )
     : [];
 
   const total = lineas.reduce(
@@ -121,22 +120,10 @@ export default function Facturas() {
     }
   }
 
-  const valorTotalFacturas = facturas.reduce(
-    (suma, f) => suma + (Number(f.cantidad) || 0) * (Number(f.costo_unitario) || 0),
-    0
-  );
-
   return (
     <div className="space-y-4">
       <TituloModulo>2. Facturas (Entradas)</TituloModulo>
-      <EscanearFactura
-        proveedores={proveedores}
-        productos={productos}
-        dependencias={dependencias}
-        onGuardado={cargar}
-      />
-
-      <Tarjeta titulo="Registrar factura manualmente">
+      <Tarjeta titulo="Registrar factura del proveedor">
         <p className="mb-4 text-xs text-gray-500">
           Si el producto tiene unidades en negativo, la factura las liquida primero y solo el
           remanente entra al stock facturado.
@@ -220,6 +207,7 @@ export default function Facturas() {
                   <th className={claseTh}></th>
                 </tr>
               </thead>
+
               <tbody>
                 {lineas.map((linea, i) => {
                   const producto = porId.get(String(linea.producto_id));
@@ -332,9 +320,7 @@ export default function Facturas() {
                 <th className={claseTh}>Producto</th>
                 <th className={`${claseTh} text-right`}>Cantidad</th>
                 <th className={`${claseTh} text-right`}>Costo unit.</th>
-                <th className={`${claseTh} text-right`}>Valor total</th>
                 <th className={`${claseTh} text-right`}>Negativos cruzados</th>
-                <th className={claseTh}>PDF</th>
               </tr>
             </thead>
             <tbody>
@@ -345,29 +331,12 @@ export default function Facturas() {
                   <td className={claseTd}>{f.producto}</td>
                   <td className={`${claseTd} ${claseNum}`}>{formatearNumero(f.cantidad)}</td>
                   <td className={`${claseTd} ${claseNum}`}>{formatearMoneda(f.costo_unitario)}</td>
-                  <td className={`${claseTd} ${claseNum} font-medium`}>{formatearMoneda((Number(f.cantidad) || 0) * (Number(f.costo_unitario) || 0))}</td>
                   <td className={`${claseTd} ${claseNum} ${Number(f.negativos_cruzados) > 0 ? "font-semibold text-amber-700" : "text-gray-400"}`}>
                     {formatearNumero(f.negativos_cruzados)}
-                  </td>
-                  <td className={claseTd}>
-                    {f.soporte_id ? (
-                      <a className="text-azul underline" href={`${API_URL}/api/facturas/soportes/${f.soporte_id}`} target="_blank" rel="noreferrer">Ver</a>
-                    ) : (
-                      <span className="text-gray-400">—</span>
-                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
-            {facturas.length > 0 && (
-              <tfoot>
-                <tr className="bg-cabecera font-semibold">
-                  <td className={claseTd} colSpan={5}>Valor total de las entradas listadas</td>
-                  <td className={`${claseTd} ${claseNum}`}>{formatearMoneda(valorTotalFacturas)}</td>
-                  <td className={claseTd} colSpan={2}></td>
-                </tr>
-              </tfoot>
-            )}
           </table>
         </div>
         {facturas.length === 0 && <Vacio>Todavía no hay facturas registradas.</Vacio>}

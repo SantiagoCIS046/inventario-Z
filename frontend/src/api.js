@@ -29,20 +29,49 @@ export const api = {
   del: (ruta) => request("DELETE", ruta),
 };
 
-// Envío de formularios con archivo (multipart). El navegador pone el Content-Type con el límite.
-export async function enviarFormulario(ruta, formulario) {
-  const respuesta = await fetch(`${API_URL}${ruta}`, { method: "POST", body: formulario });
-  if (!respuesta.ok) {
-    let mensaje = `Error ${respuesta.status}`;
-    try {
-      const datos = await respuesta.json();
-      if (typeof datos.detail === "string") mensaje = datos.detail;
-    } catch {
-      // la respuesta no es JSON; se deja el mensaje genérico
+// Envío de formularios con archivo (multipart). Si se pasa `onProgreso`, informa el avance de subida (0-100).
+export async function enviarFormulario(ruta, formulario, onProgreso) {
+  if (!onProgreso) {
+    const respuesta = await fetch(`${API_URL}${ruta}`, { method: "POST", body: formulario });
+    if (!respuesta.ok) {
+      let mensaje = `Error ${respuesta.status}`;
+      try {
+        const datos = await respuesta.json();
+        if (typeof datos.detail === "string") mensaje = datos.detail;
+      } catch {
+        // la respuesta no es JSON; se deja el mensaje genérico
+      }
+      throw new Error(mensaje);
     }
-    throw new Error(mensaje);
+    return respuesta.json();
   }
-  return respuesta.json();
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}${ruta}`);
+    xhr.upload.onprogress = (evento) => {
+      if (evento.lengthComputable && evento.total > 0) {
+        onProgreso(Math.round((evento.loaded / evento.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      let datos = null;
+      try {
+        datos = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        // la respuesta no es JSON
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgreso(100);
+        resolve(datos);
+      } else {
+        const mensaje = typeof datos?.detail === "string" ? datos.detail : `Error ${xhr.status}`;
+        reject(new Error(mensaje));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Failed to fetch"));
+    xhr.send(formulario);
+  });
 }
 
 export function formatearNumero(valor) {
