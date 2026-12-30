@@ -1,5 +1,14 @@
 import { useCallback, useState } from "react";
-import { AlertTriangle, ArrowDownToLine, CheckCircle2, History, Package, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  CheckCircle2,
+  History,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
+} from "lucide-react";
 import Entradas from "./pages/Entradas.jsx";
 import Inventario from "./pages/Inventario.jsx";
 import Historial from "./pages/Historial.jsx";
@@ -15,6 +24,7 @@ const DURACION_NOTIFICACION_MS = 4000;
 
 export default function App() {
   const [vista, setVista] = useState("entradas");
+  const [colapsado, setColapsado] = useState(false);
   const [notificaciones, setNotificaciones] = useState([]);
   // `id` cambia en cada guardado para que el inventario vuelva a resaltar las filas tocadas.
   const [resaltado, setResaltado] = useState({ id: 0, codigos: [] });
@@ -45,45 +55,74 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-gray-300 bg-white">
-        <div className="flex items-center gap-3 border-b border-gray-200 px-4 py-4">
-          <img src="/gestion-de-materiales.png" alt="" className="h-8 w-8 shrink-0 object-contain" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-gray-900">Inventario Acuasan</p>
-            <p className="truncate text-xs text-gray-500">Gestión de materiales</p>
+      <aside
+        className={`flex shrink-0 flex-col border-r border-gray-300 bg-white transition-all duration-200 ${
+          colapsado ? "w-16" : "w-60"
+        }`}
+      >
+        <div
+          className={`flex border-b border-gray-200 ${
+            colapsado ? "flex-col items-center gap-2 px-2 py-3" : "items-center justify-between gap-2 px-4 py-4"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <img src="/gestion-de-materiales.png" alt="Inventario Acuasan" className="h-8 w-8 shrink-0 object-contain" />
+            {!colapsado && (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-gray-900">Inventario Acuasan</p>
+                <p className="truncate text-xs text-gray-500">Gestión de materiales</p>
+              </div>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={() => setColapsado((v) => !v)}
+            title={colapsado ? "Mostrar menú" : "Ocultar menú"}
+            aria-label={colapsado ? "Mostrar menú" : "Ocultar menú"}
+            className="shrink-0 rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+          >
+            {colapsado ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
         </div>
 
-        <nav className="flex-1 p-3">
+        <nav className={`flex-1 ${colapsado ? "p-2" : "p-3"}`}>
           <ul className="space-y-1">
             {VISTAS.map(({ id, etiqueta, icono: Icono }) => (
               <li key={id}>
                 <button
                   type="button"
                   onClick={() => setVista(id)}
+                  title={etiqueta}
+                  aria-label={etiqueta}
                   aria-current={vista === id ? "page" : undefined}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
+                  className={`flex w-full items-center rounded-lg py-2.5 text-left text-sm transition-colors ${
+                    colapsado ? "justify-center px-2" : "gap-3 px-3"
+                  } ${
                     vista === id
                       ? "bg-cabecera/70 font-semibold text-azul"
                       : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
                   }`}
                 >
                   <Icono size={18} className="shrink-0" />
-                  {etiqueta}
+                  {!colapsado && <span className="truncate">{etiqueta}</span>}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
 
-        <div className="border-t border-gray-200 p-3">
+        <div className={`border-t border-gray-200 ${colapsado ? "p-2" : "p-3"}`}>
           <button
             type="button"
             onClick={reiniciar}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+            title="Reiniciar datos de prueba"
+            aria-label="Reiniciar datos de prueba"
+            className={`flex w-full items-center rounded-lg py-2 text-left text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 ${
+              colapsado ? "justify-center px-2" : "gap-2 px-3"
+            }`}
           >
             <RotateCcw size={16} className="shrink-0" />
-            Reiniciar datos de prueba
+            {!colapsado && <span className="truncate">Reiniciar datos de prueba</span>}
           </button>
         </div>
       </aside>
